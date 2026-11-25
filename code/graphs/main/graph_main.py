@@ -106,7 +106,7 @@ class manageGraph(QObject):
         except Exception:
             logger.debug("_on_scene_mouse_moved failed",exc_info=True)
 
-    def eventFilter(self,watched,event):
+    def eventFilter(self, watched,event):
         from PyQt5.QtCore import QEvent
         if watched is self.graphView.viewport() and event.type()==QEvent.Leave:
             try:

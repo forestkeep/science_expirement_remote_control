@@ -126,8 +126,10 @@ class linearData:
     @property
     def higlighted_flag(self): return self.presenter.higlighted_flag
 
-    def add_to_graph(self, graph_field, legend_field, number_axis):
-        self.presenter.add_to_graph(graph_field, legend_field, number_axis)
+    def add_to_graph(self,graph_field,legend_field,number_axis):
+        self.presenter.add_to_graph(graph_field,legend_field,number_axis)
+        if self.tree_item is not None:
+            self.tree_item.refresh_visuals()
 
     def remove_from_graph(self, viewbox):
         self.presenter.remove_from_graph(viewbox)
@@ -137,6 +139,8 @@ class linearData:
 
     def delete_curve_from_graph(self):
         self.presenter.delete_curve_from_graph()
+        if self.tree_item is not None:
+            self.tree_item.refresh_visuals()
 
     def update_all_plots_data(self):
         self.presenter.refresh()

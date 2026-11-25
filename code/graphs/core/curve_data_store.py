@@ -141,11 +141,19 @@ class CurveDataStore:
         raw_x = np.asarray(new_rel_data.x_result)
         raw_y = np.asarray(new_rel_data.y_result)
         n = min(len(raw_x), len(raw_y))
-        self.raw_data_x = np.array(raw_x[:n], copy=True)
-        self.raw_data_y = np.array(raw_y[:n], copy=True)
-        self._filtered_dirty = True          # ← обязательно
-        self._rebuild_filtered()
-        self._bump_version()                 # ← обязательно
+        old_n = len(self.raw_data_x)
+        if (not self.filters_history and old_n > 0 and n >= old_n
+                and np.array_equal(raw_x[:old_n], self.raw_data_x)):
+            self._filtered_x_data = raw_x[:n]
+            self._filtered_y_data = raw_y[:n]
+            self.raw_data_x = raw_x[:n]
+            self.raw_data_y = raw_y[:n]
+        else:
+            self.raw_data_x = np.array(raw_x[:n], copy=True)
+            self.raw_data_y = np.array(raw_y[:n], copy=True)
+            self._filtered_dirty = True         
+            self._rebuild_filtered()
+        self._bump_version()                
         self._notify_data_changed()
 
     def _do_reset_arrays(self) -> bool:

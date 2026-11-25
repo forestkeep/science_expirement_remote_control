@@ -19,28 +19,36 @@ class HelperManager(QObject):
 
     def add_helper(self, helper_type: str, params: Optional[dict] = None) -> Optional[HelperInstance]:
         from .renderers import create_helper
-        # Получаем текущий пресет из графика
-        preset = {}
-        if hasattr(self.session.graph_main, "graphView"):
-            gv = self.session.graph_main.graphView
-            if hasattr(gv, "preset_styles") and gv.preset_styles:
-                preset = gv.preset_styles[0]  # можно хранить активный пресет, пока берём первый
+        merged_params: dict = {}
 
-        merged_params = {}
-        # Применяем стили хелперов из пресета, если пользователь не задал свои
-        if "helper_line_color" in preset:
-            merged_params["color"] = preset["helper_line_color"]
-        if "helper_line_width" in preset:
-            merged_params["width"] = preset["helper_line_width"]
-        if "helper_text_color" in preset:
-            merged_params["text_color"] = preset["helper_text_color"]
-        if "helper_font_size" in preset:
-            merged_params["font_size"] = preset["helper_font_size"]
-        if "helper_marker_color" in preset:
-            merged_params["marker_color"] = preset["helper_marker_color"]
+        gv = getattr(self.session.graph_main, "graphView", None)
 
+        # 1. Контрастный цвет к фону графика — дефолт для нового хелпера.
+        #    Пользовательские params (включая сохранённые при загрузке) перекроют его ниже.
+        if gv is not None and hasattr(gv, "get_max_contrast_color"):
+            bg_brush = gv.backgroundBrush()
+            bg_color = bg_brush.color() if bg_brush else None
+            if bg_color is not None and bg_color.isValid():
+                try:
+                    contrast = gv.get_max_contrast_color(bg_color)
+                    color_name = contrast.name()
+                    merged_params["color"] = color_name
+                    merged_params["text_color"] = color_name
+                    merged_params["marker_color"] = color_name
+                except Exception:
+                    pass
+
+        # 2. Ширина и размер шрифта — из активного пресета графика.
+        if gv is not None and hasattr(gv, "preset_styles") and gv.preset_styles:
+            preset = gv.preset_styles[0]
+            if "helper_line_width" in preset and "width" not in merged_params:
+                merged_params["width"] = preset["helper_line_width"]
+            if "helper_font_size" in preset and "font_size" not in merged_params:
+                merged_params["font_size"] = preset["helper_font_size"]
+
+        # 3. Явные params пользователя (или сохранённые из файла) имеют приоритет.
         if params:
-            merged_params.update(params)  # пользовательские параметры имеют приоритет
+            merged_params.update(params)
 
         helper = HelperInstance(helper_type=helper_type, params=merged_params)
         items = create_helper(self, helper)

@@ -45,102 +45,75 @@ class AnalysisTreeItem(QTreeWidgetItem):
         self.setFont(0, QFont("Arial", 9))
         self.setForeground(0, QBrush(QColor("#cccccc")))
 
-class CurveTreeItem(QTreeWidgetItem):
 
-    STAT_ORDER = (
-        "count", "mean", "median", "mode",
-        "std", "var", "min", "max",
-        "range", "cv", "skew", "kurtosis",
-        "q25", "q50", "q75", "iqr",
-        "sum", "n_zeros", "n_positive", "n_negative",
-        "missing_ratio"
-    )
+class CurveTreeItem(QTreeWidgetItem):
+    STAT_ORDER = ("count", "mean", "median", "mode", "std", "var", "min", "max", "range", "cv", "skew", "kurtosis", "q25", "q50", "q75", "iqr", "sum", "n_zeros", "n_positive", "n_negative", "missing_ratio")
 
     def __init__(self, curve_data_obj=None, parent=None, name=None):
         super().__init__(parent)
-
-        self.setText(0, f"Кривая {name}")
-        self.font = QFont()
-        self.font.setItalic(True)
-        self.font.setPointSize(10)
-        self.setFont(0, self.font)
-
+        self.curve_data_obj = curve_data_obj
+        self.parameters = {
+            "min_x": None, "max_x": None, "min_y": None, "max_y": None,
+            "name": name, "tip": None, "id": None, "count": None, "mean": None,
+            "median": None, "mode": None, "std": None, "var": None, "min": None,
+            "max": None, "range": None, "cv": None, "skew": None, "kurtosis": None,
+            "q25": None, "q50": None, "q75": None, "iqr": None, "sum": None,
+            "n_zeros": None, "n_positive": None, "n_negative": None, "missing_ratio": None
+        }
         self.col_font = QFont()
         self.col_font.setPointSize(15)
         self.setFont(1, self.col_font)
-
         self.setText(1, "--●--")
-
-        self.curve_data_obj = curve_data_obj
-
-        self.parameters = {
-            "min_x": None, "max_x": None,
-            "min_y": None, "max_y": None,
-            "name": name, "tip": None, "id": None,
-            # Статистики
-            "count": None, "mean": None, "median": None, "mode": None,
-            "std": None, "var": None, "min": None, "max": None,
-            "range": None, "cv": None, "skew": None, "kurtosis": None,
-            "q25": None, "q50": None, "q75": None, "iqr": None,
-            "sum": None, "n_zeros": None, "n_positive": None, "n_negative": None,
-            "missing_ratio": None
-        }
-
         self.add_basic_characteristics()
+        self.refresh_visuals()
 
     def set_name(self, name):
-        self.setText(0, QApplication.translate("filters", f"Кривая {name}"))
         self.parameters["name"] = name
+        self.refresh_visuals()
 
     def add_basic_characteristics(self):
         self.addChild(QTreeWidgetItem([f"ID: {self.parameters['id']}"]))
-
         text = QApplication.translate("GraphWindow", "Тип: {tip}")
         text = text.format(tip=self.parameters["tip"])
         self.addChild(QTreeWidgetItem([text]))
-
         text = QApplication.translate("GraphWindow", "Область определения: ({min_x}, {max_x})")
         text = text.format(min_x=self.parameters["min_x"], max_x=self.parameters["max_x"])
         self.addChild(QTreeWidgetItem([text]))
-
         text = QApplication.translate("GraphWindow", "Область значений: ({min_y}, {max_y})")
         text = text.format(min_y=self.parameters["min_y"], max_y=self.parameters["max_y"])
         self.addChild(QTreeWidgetItem([text]))
-
         self._add_statistics_block()
 
     def _add_statistics_block(self):
-        """Создаёт родительский элемент 'Статистические данные' и дочерние для каждой статистики."""
         stats_item = self.findChild(QApplication.translate("GraphWindow", "Статистические данные"))
+        font = QFont("Arial", 10, QFont.Bold)
         if stats_item is None:
             stats_item = QTreeWidgetItem(self, [QApplication.translate("GraphWindow", "Статистические данные")])
-            stats_item.setFont(0, self.font)
+            stats_item.setFont(0, font)
             stats_item.setExpanded(True)
-
-            for key in self.STAT_ORDER:
-                value = self.parameters.get(key, None)
-                text = f"{key}: {value}"
-                stats_item.addChild(QTreeWidgetItem([text]))
+        for key in self.STAT_ORDER:
+            value = self.parameters.get(key, None)
+            text = f"{key}: {value}"
+            stats_item.addChild(QTreeWidgetItem([text]))
 
     def add_new_block(self, block_name, data):
         block_item = self.findChild(block_name)
+        font = QFont("Arial", 10, QFont.Bold)
         if block_item is None:
             block_item = QTreeWidgetItem(self, [block_name])
-            block_item.setFont(0, self.font)
+            block_item.setFont(0, font)
             block_item.setExpanded(True)
-
         for key, value in data.items():
             block_item.addChild(QTreeWidgetItem([f"{key}: {value}"]))
 
     def update_history_block(self, data, filter_command=None):
         block_name = QApplication.translate("GraphWindow", "История изменения")
+        font = QFont("Arial", 10, QFont.Bold)
         block_item = self.findChild(block_name)
-
         if block_item is None:
             block_item = QTreeWidgetItem(self, [block_name])
-            block_item.setFont(0, self.font)
+            block_item.setFont(0, font)
             block_item.setExpanded(True)
-
         for key, value in data.items():
             block_item.addChild(HistoryItem(text=f"{key}: {value}", filter_command=filter_command))
 
@@ -209,24 +182,36 @@ class CurveTreeItem(QTreeWidgetItem):
     def is_draw(self):
         return self.curve_data_obj.is_draw
 
+    def refresh_visuals(self):
+        is_drawn = self.curve_data_obj.is_draw if self.curve_data_obj else False
+        name = self.parameters.get("name", "Unknown")
+        if is_drawn:
+            font = QFont("Arial", 10)
+            font.setBold(True)
+            self.setForeground(0, QBrush(QColor("#FFFFFF")))
+            suffix = ""
+        else:
+            font = QFont("Arial", 10)
+            font.setItalic(True)
+            self.setForeground(0, QBrush(QColor("#888888")))
+            suffix = " [Скрыта]"
+        self.setFont(0, font)
+        self.setText(0, f"{name}{suffix}")
+
     def update_display(self):
-        self.setText(0, f"{self.parameters['name']}")
+        self.refresh_visuals()
         text_id = QApplication.translate("GraphWindow", "ID: {id}")
         text_id = text_id.format(id=self.parameters["id"])
         self.child(0).setText(0, text_id)
-
         text_tip = QApplication.translate("GraphWindow", "Тип: {tip}")
         text_tip = text_tip.format(tip=self.parameters["tip"])
         self.child(1).setText(0, text_tip)
-
         text_domain = QApplication.translate("GraphWindow", "Область определения: ({min_x}, {max_x})")
         text_domain = text_domain.format(min_x=self.parameters["min_x"], max_x=self.parameters["max_x"])
         self.child(2).setText(0, text_domain)
-
         text_range = QApplication.translate("GraphWindow", "Область значений: ({min_y}, {max_y})")
         text_range = text_range.format(min_y=self.parameters["min_y"], max_y=self.parameters["max_y"])
         self.child(3).setText(0, text_range)
-
         stats_item = self.findChild(QApplication.translate("GraphWindow", "Статистические данные"))
         if stats_item:
             for idx, key in enumerate(self.STAT_ORDER):
@@ -240,9 +225,7 @@ class CurveTreeItem(QTreeWidgetItem):
                 return self.child(i)
         return None
 
-    # ---- Analysis results ---------------------------------------------
     def add_analysis_item(self, item: AnalysisTreeItem, order_index: int = 0) -> None:
-        """Добавляет дочерний узел-результат анализа (без промежуточных групп)."""
         self.addChild(item)
         item.setData(0, Qt.UserRole, order_index)
         self.setExpanded(True)
@@ -253,8 +236,7 @@ class CurveTreeItem(QTreeWidgetItem):
             self.takeChild(idx)
 
     def get_analysis_items(self) -> list:
-        return [self.child(i) for i in range(self.childCount())
-                if isinstance(self.child(i), AnalysisTreeItem)]
+        return [self.child(i) for i in range(self.childCount()) if isinstance(self.child(i), AnalysisTreeItem)]
 
 class CurveDialog(QDialog):
     def __init__(self, parent=None, description=None, formula=None, name=None):
@@ -332,7 +314,6 @@ class treeWin(QWidget):
 
         self.buttons = []
         button = QPushButton("Создать кривую", self)
-        button.setMaximumSize(30, 30)
         button.setMinimumSize(0, 0)
         button_layout.addWidget(button)
         self.buttons.append(button)
@@ -353,7 +334,6 @@ class treeWin(QWidget):
             QApplication.translate("GraphWindow", "Показать все кривые")
         )
         self.visibility_button.setMinimumSize(0, 30)
-        self.visibility_button.setMaximumSize(30, 30)
         self.visibility_button.clicked.connect(self.toggle_visibility)
         button_layout.addWidget(self.visibility_button)
 
@@ -666,36 +646,32 @@ class treeWin(QWidget):
         if cmd is not None and not session.undo_manager.is_applying:
             session.undo_manager.push(cmd, execute=True)
 
-    def show_curve(self, item: CurveTreeItem =None):
+    def show_curve(self, item: CurveTreeItem = None):
         if item is None:
             selected_items = self.tree_widget.selectedItems()
             if selected_items:
                 item = selected_items[0]
             else:
-                QMessageBox.warning(self, QApplication.translate("GraphWindow","Ошибка"),
-                                          QApplication.translate("GraphWindow", "Пожалуйста, выберите элемент для отображения."))
+                QMessageBox.warning(self, QApplication.translate("GraphWindow", "Ошибка"), QApplication.translate("GraphWindow", "Пожалуйста, выберите элемент для отображения."))
                 return
         logger.info(f"show_curve {item=} {self.curves=}")
-
         if item in self.curves:
             self.curve_shown.emit(item.curve_data_obj)
+            item.refresh_visuals()
+            self.update_visible()
 
-
-        self.update_visible()
-
-    def hide_curve(self, item: CurveTreeItem=None):
+    def hide_curve(self, item: CurveTreeItem = None):
         if item is None:
             selected_items = self.tree_widget.selectedItems()
             if selected_items:
                 item = selected_items[0]
             else:
-                QMessageBox.warning(self, QApplication.translate("GraphWindow","Ошибка"),
-                                          QApplication.translate("GraphWindow", "Пожалуйста, выберите элемент для отображения."))
+                QMessageBox.warning(self, QApplication.translate("GraphWindow", "Ошибка"), QApplication.translate("GraphWindow", "Пожалуйста, выберите элемент для скрытия."))
                 return
         if item in self.curves:
             self.curve_hide.emit(item.curve_data_obj)
-
-        self.update_visible()
+            item.refresh_visuals()
+            self.update_visible()
 
     def clear_all(self):
         for curve in self.curves:
