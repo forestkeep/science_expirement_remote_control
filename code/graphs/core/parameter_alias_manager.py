@@ -17,6 +17,24 @@ class ParameterAliasManager(QObject):
         self._original_to_alias: Dict[str, str] = {}
         self._alias_to_original: Dict[str, str] = {}
         self._validation_pattern = re.compile(r'^[A-Za-z0-9А-Яа-я ]+$')
+
+    def add_param(self, original_name: str):
+        if original_name in self._original_to_alias:
+            return
+        self._original_to_alias[original_name] = original_name
+        self._alias_to_original[original_name] = original_name
+
+    def get_original_name(self, alias_or_original: str) -> str:
+        """Возвращает оригинальное имя по псевдониму или оригинальному имени"""
+        return self._alias_to_original.get(alias_or_original, alias_or_original)
+
+    def get_original_names(self) -> List[str]:
+        """Возвращает список оригинальных имен"""
+        return list(self._original_to_alias.keys())
+    
+    def has_alias(self, original_name: str) -> bool:
+        """Проверяет есть ли псевдоним у параметра"""
+        return original_name in self._original_to_alias
     
     def set_alias(self, original_name: str, alias: str) -> Tuple[bool, str]:
         if not self._is_valid_alias(alias):

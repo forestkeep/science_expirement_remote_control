@@ -63,11 +63,16 @@ class baseInstallation:
         self.saving_controller.set_info_callback(self.add_text_to_log)
 
     def start_resource_scanning(self):
-        if self._scan_started:
+        # Если поток уже запущен и реально работает - не делаем ничего
+        if self._scan_started and self.thread_scan_resources and self.thread_scan_resources.is_alive():
             return
+        
+        # Сбрасываем флаги, если поток был остановлен или умер
+        self._scan_started = False
         self.stop_scan_thread = False
+        
         self.thread_scan_resources = threading.Thread(
-            target=self._search_resources,
+            target=self._search_resources, 
             daemon=True,
         )
         self.thread_scan_resources.start()

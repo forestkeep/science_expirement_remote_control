@@ -49,9 +49,7 @@ class ExperimentBridge(analyse):
 
     @property
     def experiment_port(self) -> ExperimentPort:
-        if self._experiment_port is None:
-            if not hasattr(self, "graph_controller") or self.graph_controller is None:
-                raise RuntimeError("graph_controller is not set for ExperimentBridge")
+        if self._experiment_port is None or self._experiment_port._controller is not self.graph_controller:
             self._experiment_port = ExperimentPort(self.graph_controller)
         return self._experiment_port
         

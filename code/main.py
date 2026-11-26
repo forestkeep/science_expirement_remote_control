@@ -25,7 +25,8 @@ from file_io import (
 logger = logging.getLogger(__name__)
 
 VERSION_APP = "1.6.2"
-
+sys.stdout.reconfigure(encoding='utf-8')
+sys.stderr.reconfigure(encoding='utf-8')
 
 # Единственный список моделей, которые надо импортировать, чтобы
 # сработали @register/@register_writer. При добавлении модели — одна

@@ -222,176 +222,127 @@ class HDF5ToProjectAdapter:
         if project.active_session_id and project.active_session_id in core_session.graph_sessions:
             core_session.change_session(project.active_session_id)
 
-    def _convert_session(self, session: Session, core_session) -> None:
-        parameters = session.parameters
+    def _convert_session(self,session:Session,core_session)->None:
+        parameters=session.parameters
         if parameters is None or not parameters.uuid:
-            logger.warning("session %r has no uuid, skipped", session.name)
+            logger.warning("session %r has no uuid, skipped",session.name)
             return
-
-        dm = session.data_manager
-        use_timestamp = dm is not None and "time" in dm.parameter_data
-        session_id = core_session.start_new_session(
-            session_name=session.name,
-            use_timestamps=use_timestamp,
-            uuid=parameters.uuid,
-        )
+        dm=session.data_manager
+        use_timestamp=dm is not None and "time"in dm.parameter_data
+        session_id=core_session.start_new_session(session_name=session.name,use_timestamps=use_timestamp,uuid=parameters.uuid,)
         if not session_id:
             return
-
-        core_session.update_session_description(session_id, session.description or "")
-        sess = core_session.graph_sessions[session_id]
-        core_manager = sess.data_manager
-        self._convert_data_manager(core_manager, dm)
+        core_session.update_session_description(session_id,session.description or "")
+        sess=core_session.graph_sessions[session_id]
+        core_manager=sess.data_manager
+        self._convert_data_manager(core_manager,dm)
         core_manager.mark_stopped_silently()
-
-        ui = session.ui_state
-
-        sess.operator = parameters.operator
-        sess.comment = parameters.comment
-        sess.active_tab_index = ui.active_tab
-
+        ui=session.ui_state
+        sess.operator=parameters.operator
+        sess.comment=parameters.comment
+        sess.active_tab_index=ui.active_tab
         sess.tabWidget.setCurrentIndex(ui.active_tab)
-
-        if hasattr(sess, "tree_class") and sess.tree_class is not None:
-            sess.tree_class.visibility_button.setChecked(
-                ui.show_only_active_curves
-            )
+        if hasattr(sess,"tree_class") and sess.tree_class is not None:
+            sess.tree_class.visibility_button.setChecked(ui.show_only_active_curves)
             sess.tree_class.update_visible()
-
-        inspector = getattr(sess, "inspector", None)
+        inspector=getattr(sess,"inspector",None)
         if inspector is not None:
-            if ui.inspector_current_widget == "curve":
+            if ui.inspector_current_widget=="curve":
                 inspector.stack.setCurrentWidget(inspector.curve_inspector)
-                inspector.curve_inspector.tabs.setCurrentIndex(
-                    ui.inspector_curve_tab
-                )
+                inspector.curve_inspector.tabs.setCurrentIndex(ui.inspector_curve_tab)
             else:
                 inspector.stack.setCurrentWidget(inspector.no_selection_tabs)
-                inspector.no_selection_tabs.setCurrentIndex(
-                    ui.inspector_no_selection_tab
-                )
-
+                inspector.no_selection_tabs.setCurrentIndex(ui.inspector_no_selection_tab)
             if ui.active_analysis_tool:
-                tools_tab = inspector.curve_inspector.tools_tab
-                idx = tools_tab.tool_combo.findData(ui.active_analysis_tool)
-                if idx >= 0:
+                tools_tab=inspector.curve_inspector.tools_tab
+                idx=tools_tab.tool_combo.findData(ui.active_analysis_tool)
+                if idx>=0:
                     tools_tab.tool_combo.setCurrentIndex(idx)
-
-            graph_settings = getattr(inspector, "graph_settings", None)
-            if graph_settings is not None:
-                graph_settings.edit_all_axes_check.setChecked(
-                    bool(ui.edit_all_axes)
-                )
-
-        sess.graph_main.graphView.applied_preset_name = (
-            ui.applied_preset_name or "—"
-        )
-
+        graph_settings=getattr(inspector,"graph_settings",None)
+        if graph_settings is not None:
+            graph_settings.edit_all_axes_check.setChecked(bool(ui.edit_all_axes))
+        sess.graph_main.graphView.applied_preset_name=(ui.applied_preset_name or "—")
         for desc in ui.main_inf_lines:
-            _create_inf_line_no_signal(desc, sess.graph_main.graphView)
-
-        if hasattr(sess, "graph_wave"):
+            _create_inf_line_no_signal(desc,sess.graph_main.graphView)
+        if hasattr(sess,"graph_wave"):
             for desc in ui.osc_inf_lines:
-                _create_inf_line_no_signal(desc, sess.graph_wave.graphView)
-            if getattr(sess.graph_wave, "graphView_loop", None) is not None:
+                _create_inf_line_no_signal(desc,sess.graph_wave.graphView)
+            if getattr(sess.graph_wave,"graphView_loop",None) is not None:
                 for desc in ui.osc_loop_inf_lines:
-                    _create_inf_line_no_signal(
-                        desc, sess.graph_wave.graphView_loop
-                    )
-
+                    _create_inf_line_no_signal(desc,sess.graph_wave.graphView_loop)
         if parameters.experiment_date is not None:
-            sess.experiment_date = parameters.experiment_date
-
-        selection_x = None
-        selection_y1, selection_y2 = [], []
-
+            sess.experiment_date=parameters.experiment_date
+        selection_x=None
+        selection_y1,selection_y2=[],[]
         for plot in (session.plots or {}).values():
-            axis = plot.axis
-            if axis not in (1, 2):
+            axis=plot.axis
+            if axis not in (1,2):
                 continue
             try:
-                curve = plot.to_core(core_session.alias_manager, sess.filter_class)
-            except (ValueError, KeyError, TypeError, AttributeError) as exc:
-                logger.warning("plot %r restore failed: %s", plot.name, exc)
+                curve=plot.to_core(core_session.alias_manager,sess.filter_class)
+            except(ValueError,KeyError,TypeError,AttributeError)as exc:
+                logger.warning("plot %r restore failed: %s",plot.name,exc)
                 continue
-            curve.number_axis = axis
-            sess.graph_main.add_curve(
-                curve, type_axis="left" if axis == 1 else "right"
-            )
+            curve.number_axis=axis
+            sess.graph_main.add_curve(curve,type_axis="left"if axis==1 else"right")
             if not plot.is_draw:
                 curve.delete_curve_from_graph()
                 continue
             if plot.is_gen:
                 continue
-            x_alias = core_session.alias_manager.get_alias(plot.x_name)
-            y_alias = core_session.alias_manager.get_alias(plot.y_name)
+            x_alias=core_session.alias_manager.get_alias(plot.x_name)
+            y_alias=core_session.alias_manager.get_alias(plot.y_name)
             if selection_x is None:
-                selection_x = x_alias
-            if axis == 1:
+                selection_x=x_alias
+            if axis==1:
                 if y_alias not in selection_y1:
                     selection_y1.append(y_alias)
             else:
                 if y_alias not in selection_y2:
                     selection_y2.append(y_alias)
-
-        fs = session.field_settings
-        gf = fs.graph_field if fs is not None else None
+        fs=session.field_settings
+        gf=fs.graph_field if fs is not None else None
         if gf is not None:
             if selection_y2:
-                gf.is_second_axis_enabled = True
-            if len(selection_y1) > 1:
-                gf.is_multiple_y1_enabled = True
-                gf.is_multiple_selection_enabled = True
-            if len(selection_y2) > 1:
-                gf.is_multiple_y2_enabled = True
-
-        ctrl = sess.select_controller
-        ctrl._last_emitted_state = (None, (), ())
+                gf.is_second_axis_enabled=True
+            if len(selection_y1)>1:
+                gf.is_multiple_y1_enabled=True
+                gf.is_multiple_selection_enabled=True
+            if len(selection_y2)>1:
+                gf.is_multiple_y2_enabled=True
+        ctrl=sess.select_controller
+        ctrl._last_emitted_state=(None,(),())
         if fs is not None:
             sess.apply_field_settings(fs)
-        ctrl.curent_x_parameter = selection_x
-        ctrl.curent_y_first_parameters = list(selection_y1)
-        ctrl.curent_y_second_parameters = list(selection_y2)
+        ctrl.curent_x_parameter=selection_x
+        ctrl.curent_y_first_parameters=list(selection_y1)
+        ctrl.curent_y_second_parameters=list(selection_y2)
         ctrl._enforce_invariants()
         ctrl._sync_view_from_model()
-        ctrl._last_emitted_state = (
-            selection_x,
-            tuple(selection_y1),
-            tuple(selection_y2),
-        )
-
-        hm = getattr(sess, "helper_manager", None)
+        ctrl._emit_parameters_updated()
+        ctrl._last_emitted_state=(selection_x,tuple(selection_y1),tuple(selection_y2),)
+        hm=getattr(sess,"helper_manager",None)
         if hm is not None:
             hm.remove_all()
             for helper in session.helpers or []:
-                helper_type = helper.get("helper_type")
+                helper_type=helper.get("helper_type")
                 if not helper_type:
                     continue
                 try:
-                    instance = hm.add_helper(
-                        helper_type, dict(helper.get("params") or {})
-                    )
-                except (KeyError, ValueError, AttributeError) as exc:
-                    logger.warning("helper %r restore failed: %s", helper_type, exc)
+                    instance=hm.add_helper(helper_type,dict(helper.get("params") or {}))
+                except(KeyError,ValueError,AttributeError)as exc:
+                    logger.warning("helper %r restore failed: %s",helper_type,exc)
                     continue
-                if instance is not None and not helper.get("visible", True):
-                    hm.set_visible(instance.id, False)
-
-        ctrl_analysis = getattr(sess, "analysis_controller", None)
+                if instance is not None and not helper.get("visible",True):
+                    hm.set_visible(instance.id,False)
+        ctrl_analysis=getattr(sess,"analysis_controller",None)
         if ctrl_analysis is not None and session.analysis_artifacts:
             from graphs.analysis.commands import ApplyAnalysisCommand
             for artifact in session.analysis_artifacts:
                 try:
-                    sess.undo_manager.push(
-                        ApplyAnalysisCommand(ctrl_analysis, artifact),
-                        execute=True,
-                    )
-                except (KeyError, ValueError, AttributeError) as exc:
-                    logger.warning(
-                        "artifact %r restore failed: %s",
-                        getattr(artifact, "id", "?"),
-                        exc,
-                    )
+                    sess.undo_manager.push(ApplyAnalysisCommand(ctrl_analysis,artifact),execute=True,)
+                except(KeyError,ValueError,AttributeError)as exc:
+                    logger.warning("artifact %r restore failed: %s",getattr(artifact,"id","?"),exc,)
 
     def _convert_data_manager(self, core_manager, model: DataManager) -> None:
         if model is None:

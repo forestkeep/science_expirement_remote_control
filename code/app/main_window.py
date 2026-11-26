@@ -440,24 +440,61 @@ class UnifiedMainWindow(QMainWindow):
                 self._clear_menu_shortcuts(submenu)
 
     def _rebind_after_reconstruction(self):
-        for attr in ("_installation_page", "_graphs_page", "_publication_page"):
+        # --- страница установки: всегда новая ---
+        old = self._installation_page
+        if old is not None:
+            if self.stack.indexOf(old) >= 0:
+                self.stack.removeWidget(old)
+            old.hide()
+            old.setParent(None)
+            old.deleteLater()
+        self._installation_page = None
+
+        self._installation_page = self._install_ctrl.installation_window
+        if hasattr(self._installation_page, "open_graph_button"):
+            self._installation_page.open_graph_button.hide()
+        self._hide_page_menu(self._installation_page)
+        self.stack.insertWidget(self.PAGE_INSTALL, self._installation_page)
+
+        # --- графики/публикация: только если контроллер реально сменился ---
+        new_ctrl = self._install_ctrl.graph_controller
+        if new_ctrl is self._session_ctrl and self._graphs_page is not None:
+            if hasattr(self, "act_develop_mode"):
+                self.act_develop_mode.setText(
+                    "Выключить режим разработчика" if self._install_ctrl.is_debug
+                    else "Включить режим разработчика"
+                )
+            return
+
+        for attr in ("_graphs_page", "_publication_page"):
             old = getattr(self, attr, None)
             if old is None:
                 continue
-            idx = self.stack.indexOf(old)
-            if idx >= 0:
+            if self.stack.indexOf(old) >= 0:
                 self.stack.removeWidget(old)
-            try:
-                old.hide()
-                old.setParent(None)
-                old.deleteLater()
-            except Exception:
-                logger.exception("delete old page failed")
+            old.hide()
+            old.setParent(None)
+            old.deleteLater()
             setattr(self, attr, None)
-
         self._publication_placeholder = None
-        self._bind_pages_from_controllers()
-        self.set_current_page(self.PAGE_INSTALL)
+
+        self._session_ctrl = new_ctrl
+        self._graphs_page = self._session_ctrl.graphics_win
+        self._hide_page_menu(self._graphs_page)
+        self.stack.insertWidget(self.PAGE_GRAPHS, self._graphs_page)
+
+        self._publication_placeholder = QWidget(self.stack)
+        lay = QVBoxLayout(self._publication_placeholder)
+        lay.setContentsMargins(20, 20, 20, 20)
+        lbl = QLabel("Страница публикации будет создана при первом открытии",
+                    self._publication_placeholder)
+        lbl.setAlignment(Qt.AlignCenter)
+        lay.addWidget(lbl)
+        self._publication_page = self._publication_placeholder
+        self.stack.insertWidget(self.PAGE_PUBLICATION, self._publication_placeholder)
+
+        self._exp_last_live = self._exp_last_paused = None
+        self._start_experiment_polling()
 
     def _on_save_pub_spec(self):
         w = self._pub_widget()
@@ -560,16 +597,6 @@ class UnifiedMainWindow(QMainWindow):
     def _on_open_installation(self):
         if not self._install_ctrl:
             return
-
-        has_sessions = bool(getattr(self._session_ctrl, "graph_sessions", {}))
-        if has_sessions:
-            ans = QMessageBox.question(
-                self, "Открыть установку",
-                "Открытие установки пересоздаст графическую сессию.\n"
-                "Текущие несохранённые графики будут закрыты. Продолжить?",
-                QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
-            if ans != QMessageBox.Yes:
-                return
 
         file_name, _ = QFileDialog.getOpenFileName(
             self, "Открыть файл установки", "", "Installation (*.ns)")

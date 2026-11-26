@@ -151,9 +151,14 @@ class installation_class(ExperimentBridge, analyse):
                                  json_devices: dict = None):
         """Reconstruct installation from list of device names."""
         self.dict_active_device_class = {}
-        self.graph_controller = sessionController(current_version=self.version_app)
-        self.inst_color_manager = ColorManager()
-        self.inst_icon_manager = IconGenerator(self.inst_color_manager)
+        # графический контроллер живёт всю жизнь приложения
+        if getattr(self, "graph_controller", None) is None:
+            self.graph_controller = sessionController(current_version=self.version_app)
+
+        # менеджеры цвета/иконок тоже не пересоздаём (созданы в __init__)
+        if getattr(self, "inst_color_manager", None) is None:
+            self.inst_color_manager = ColorManager()
+            self.inst_icon_manager = IconGenerator(self.inst_color_manager)
         self.measurement_parameters = {}
         i = 0
         for device_name in installation_list:

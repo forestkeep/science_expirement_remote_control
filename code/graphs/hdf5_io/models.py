@@ -90,26 +90,45 @@ class CurveTreeItemData(BaseModel):
     col_font_info: str = "15"
 
     @classmethod
-    def from_core(cls, tree_item, description: str) -> "CurveTreeItemData":
-        font_info = "Italic,10"
-        col_font_info = "15"
-        color_info = "#ff30ea"
+    def from_core(cls,tree_item,description:str)->"CurveTreeItemData":
+        font_info="Italic,10"
+        col_font_info="15"
+        color_info="#ff30ea"
         if tree_item is not None:
-            if hasattr(tree_item, "font"):
-                font_info = f"Italic,{tree_item.font.pointSize()}"
-            if hasattr(tree_item, "col_font"):
-                col_font_info = f"{tree_item.col_font.pointSize()}"
-            fg = tree_item.foreground(1) if hasattr(tree_item, "foreground") else None
-            if fg is not None:
-                color_info = fg.color().name()
-        return cls(
-            name="",
-            description=description or "",
-            font_info=font_info,
-            color_info=color_info,
-            col_font_info=col_font_info,
-            parameters=dict(getattr(tree_item, "parameters", {}) or {}),
-        )
+            try:
+                qfont=tree_item.font(0)
+                if qfont is not None:
+                    ps=qfont.pointSize()
+                    if ps and ps>0:
+                        italic_part="Italic"if qfont.italic()else"Normal"
+                        font_info=f"{italic_part},{ps}"
+            except(TypeError,AttributeError):
+                pass
+            if hasattr(tree_item,"col_font") and tree_item.col_font is not None:
+                try:
+                    ps=tree_item.col_font.pointSize()
+                    if ps and ps>0:
+                        col_font_info=str(ps)
+                except(TypeError,AttributeError):
+                    pass
+            try:
+                fg=tree_item.foreground(1)
+                if fg is not None:
+                    color=fg.color()
+                    if color is not None and color.isValid():
+                        color_info=color.name()
+            except(TypeError,AttributeError):
+                pass
+            try:
+                params=getattr(tree_item,"parameters",None)
+                if params is not None:
+                    params=dict(params)
+                else:
+                    params={}
+            except(TypeError,ValueError):
+                params={}
+            return cls(name="",description=description or "",font_info=font_info,color_info=color_info,col_font_info=col_font_info,parameters=params,)
+        return cls(name="",description=description or "",font_info=font_info,color_info=color_info,col_font_info=col_font_info)
 
 
 @dataclass
