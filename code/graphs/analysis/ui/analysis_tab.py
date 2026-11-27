@@ -9,33 +9,92 @@ from..import ensure_tools_registered
 from..models import ParamDescriptor,ParamType,tr_analysis
 from..registry import AnalysisToolRegistry
 from..presets import AnalysisPresetStore
+from PyQt5.QtWidgets import QDialog
+from ..models import UNCERTAINTY_TOOL_IDS
 logger=logging.getLogger(__name__)
 _TR=lambda s:QApplication.translate("GraphWindow",s)
-_PARAM_PREFIX_BY_TOOL={"search.peaks":"analysis.param.search.peaks","search.valleys":"analysis.param.search.valleys","fit.linear":"analysis.param.fit.linear","fit.polynomial":"analysis.param.fit.polynomial","fit.gaussian":"analysis.param.fit.gaussian","fit.lorentz":"analysis.param.fit.lorentz","diff.derivative":"analysis.param.diff","diff.integral":"analysis.param.diff","spectral.fft":"analysis.param.spectral.fft","spectral.autocorr":"analysis.param.spectral.autocorr","uncertainty.estimate":"analysis.param.uncertainty",}
-class AnalysisTab(QWidget):
-	def __init__(self,session,parent=None)->None:
+_PARAM_PREFIX_BY_TOOL = {
+    "search.peaks": "analysis.param.search.peaks",
+    "search.valleys": "analysis.param.search.valleys",
+    "fit.linear": "analysis.param.fit.linear",
+    "fit.polynomial": "analysis.param.fit.polynomial",
+    "fit.gaussian": "analysis.param.fit.gaussian",
+    "fit.lorentz": "analysis.param.fit.lorentz",
+    "diff.derivative": "analysis.param.diff",
+    "diff.integral": "analysis.param.diff",
+    "spectral.fft": "analysis.param.spectral.fft",
+    "spectral.autocorr": "analysis.param.spectral.autocorr",
+    "uncertainty.estimate": "analysis.param.uncertainty",
+    "uncertainty.manual.fixed": "analysis.param.uncertainty",
+    "uncertainty.manual.percent": "analysis.param.uncertainty",
+    "uncertainty.manual.formula": "analysis.param.uncertainty",
+}
+
+class UncertaintyFormulaDialog(QDialog):
+	def __init__(self, formula: str, x_data, y_data, parent=None) -> None:
 		super().__init__(parent)
-		self.session=session
-		self.controller=session.analysis_controller
-		self.registry=AnalysisToolRegistry.instance()
-		self.presets=AnalysisPresetStore.instance()
-		self.curves:List[Any]=[]
-		self._param_widgets:Dict[str,QWidget]={}
-		self._suppress=False
-		self._suppress_unc=False
-		self._last_results_signature=None
-		self._collapsed_artifacts:set=set()
-		self._collapsed_uncertainties:set=set()
-		self._unc_live_debounce=QTimer(self)
+		self.setWindowTitle(_TR("Формула погрешности"))
+		self.setModal(True)
+		self.setMinimumWidth(440)
+		self._x_data = x_data
+		self._y_data = y_data
+		layout = QVBoxLayout(self)
+		hint = QLabel(_TR("Доступны переменные x и y (массивы данных кривой) и функции abs, sqrt, exp, log, sin, cos, min, max, pow, константы pi, e, модуль np.\nПример: 0.05 * abs(y) + 0.1"))
+		hint.setWordWrap(True)
+		layout.addWidget(hint)
+		self.edit = QLineEdit(formula)
+		layout.addWidget(self.edit)
+		self.error_label = QLabel("")
+		self.error_label.setWordWrap(True)
+		self.error_label.setStyleSheet("color: #e05555;")
+		layout.addWidget(self.error_label)
+		buttons = QHBoxLayout()
+		buttons.addStretch(1)
+		self.ok_button = QPushButton(_TR("Применить"))
+		self.ok_button.setDefault(True)
+		self.ok_button.clicked.connect(self._on_accept)
+		cancel_button = QPushButton(_TR("Отмена"))
+		cancel_button.clicked.connect(self.reject)
+		buttons.addWidget(self.ok_button)
+		buttons.addWidget(cancel_button)
+		layout.addLayout(buttons)
+		self.edit.textChanged.connect(lambda _text: self.error_label.setText(""))
+	def formula(self) -> str:
+		return self.edit.text().strip()
+	def _on_accept(self) -> None:
+		from graphs.analysis.uncertainty import validate_uncertainty_formula
+		error = validate_uncertainty_formula(self.formula(), self._x_data, self._y_data)
+		if error:
+			self.error_label.setText(error)
+			return
+		self.accept()
+
+class AnalysisTab(QWidget):
+	def __init__(self, session, parent=None) -> None:
+		super().__init__(parent)
+		self.session = session
+		self.controller = session.analysis_controller
+		self.registry = AnalysisToolRegistry.instance()
+		self.presets = AnalysisPresetStore.instance()
+		self.curves: List[Any] = []
+		self._param_widgets: Dict[str, QWidget] = {}
+		self._param_rows: Dict[str, tuple] = {}
+		self._suppress = False
+		self._suppress_unc = False
+		self._last_results_signature = None
+		self._expanded_artifacts: set = set()
+		self._expanded_uncertainties: set = set()
+		self._unc_live_debounce = QTimer(self)
 		self._unc_live_debounce.setSingleShot(True)
 		self._unc_live_debounce.setInterval(150)
 		self._unc_live_debounce.timeout.connect(self._apply_uncertainty_live)
 		self._build_ui()
 		self.controller.tool_activated.connect(self._on_tool_activated)
 		self.controller.tool_deactivated.connect(self._on_tool_deactivated)
-		self.controller.artifacts_changed.connect(self._reload_artifacts)
+		self.controller.artifacts_changed.connect(self._on_artifacts_changed)
 		self.controller.tool_apply_failed.connect(self._on_tool_apply_failed)
 		self.controller.tool_apply_partial.connect(self._on_tool_apply_partial)
+
 	def _build_ui(self)->None:
 		outer=QVBoxLayout(self)
 		outer.setContentsMargins(0,0,0,0)
@@ -81,7 +140,22 @@ class AnalysisTab(QWidget):
 		self.tool_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
 		self.tool_combo.setMinimumContentsLength(10)
 		self.tool_combo.addItem(_TR("— выберите инструмент —"),None)
-		_ORDER=["fit.linear","fit.polynomial","fit.gaussian","fit.lorentz","search.peaks","search.valleys","diff.derivative","diff.integral","spectral.fft","spectral.autocorr","uncertainty.estimate",]
+		_ORDER = [
+					"fit.linear",
+					"fit.polynomial",
+					"fit.gaussian",
+					"fit.lorentz",
+					"search.peaks",
+					"search.valleys",
+					"diff.derivative",
+					"diff.integral",
+					"spectral.fft",
+					"spectral.autocorr",
+					"uncertainty.estimate",
+					"uncertainty.manual.fixed",
+					"uncertainty.manual.percent",
+					"uncertainty.manual.formula",
+				]
 		tools_by_id={d.tool_id:d for d in self.registry.list_all()}
 		for tid in _ORDER:
 			desc=tools_by_id.get(tid)
@@ -135,25 +209,105 @@ class AnalysisTab(QWidget):
 		self.tool_combo.setToolTip(tip)
 		self.controller.cancel_preview()
 		self.controller.activate_tool(tool_id)
-	def _param_changed(self,name:str,value:Any)->None:
+
+	def _param_changed(self, name: str, value: Any) -> None:
 		if self._suppress:
 			return
-		self.controller.set_preview_params({name:value})
-		active=self.controller.get_active_tool()
-		if active is not None and active.tool_id=="uncertainty.estimate":
+		self.controller.set_preview_params({name: value})
+		active = self.controller.get_active_tool()
+		if active is None:
+			return
+		if name == "method" and active.tool_id == "uncertainty.estimate":
+			self._update_uncertainty_estimate_visibility(active.tool_id)
+		if self._is_uncertainty_family(active.tool_id):
 			self._unc_live_debounce.start()
-	def _apply_active_tool(self)->None:
+
+
+	def _apply_active_tool(self) -> None:
 		if self.controller.get_active_tool() is None:
 			return
 		self.controller.apply()
-	def _apply_uncertainty_live(self)->None:
-		active=self.controller.get_active_tool()
-		if active is None or active.tool_id!="uncertainty.estimate":
+		self._update_apply_button_state()
+
+	def _apply_uncertainty_live(self) -> None:
+		active = self.controller.get_active_tool()
+		if active is None or not self._is_uncertainty_family(active.tool_id):
+			return
+		if not self._uncertainty_records_exist(active.sources):
 			return
 		try:
 			self.controller.apply_uncertainty_live()
 		except Exception:
 			logger.exception("apply_uncertainty_live failed")
+
+	@staticmethod
+	def _is_uncertainty_family(tool_id) -> bool:
+		return tool_id in UNCERTAINTY_TOOL_IDS
+
+	def _on_artifacts_changed(self) -> None:
+		self._reload_artifacts()
+		self._update_apply_button_state()
+		self._refresh_style_panel()
+
+	def _update_apply_button_state(self) -> None:
+		active = self.controller.get_active_tool()
+		if active is None or not self._is_uncertainty_family(active.tool_id):
+			self.btn_apply_active.setVisible(True)
+			return
+		self.btn_apply_active.setVisible(not self._uncertainty_records_exist(active.sources))
+
+	def _uncertainty_records_exist(self, sources) -> bool:
+		for snap in sources or []:
+			curve = self.session.graph_main.get_curve(snap.root_name)
+			store = getattr(curve, "store", None) if curve is not None else None
+			if store is not None and getattr(store, "uncertainty_records", None):
+				return True
+		return False
+
+	def _first_scope_uncertainty_curve(self):
+		for curve in self.curves:
+			store = getattr(curve, "store", None)
+			if store is not None and getattr(store, "uncertainty_records", None):
+				return curve
+		return None
+
+	def _refresh_style_panel(self) -> None:
+		if self.controller.get_active_tool() is not None:
+			return
+		curve = self._first_scope_uncertainty_curve()
+		if curve is None:
+			self.active_group.setVisible(False)
+			self.unc_style_group.setVisible(False)
+			return
+		self.active_title.setText(_TR("Стиль погрешностей"))
+		self._param_widgets.clear()
+		self._clear_params_form()
+		self.unc_style_group.setVisible(True)
+		self.active_group.setVisible(True)
+		self._load_uncertainty_style_for_active()
+
+
+	def _update_uncertainty_estimate_visibility(self, tool_id: str) -> None:
+		if tool_id != "uncertainty.estimate":
+			return
+		active = self.controller.get_active_tool()
+		method = "std"
+		if active is not None:
+			method = str(active.params.get("method", "std"))
+		visible = {
+			"window": method in ("std", "sem"),
+			"level": method == "ci95",
+			"iterations": method == "bootstrap",
+		}
+		for name, show in visible.items():
+			row = self._param_rows.get(name)
+			if row is None:
+				continue
+			label, field = row
+			if label is not None:
+				label.setVisible(show)
+			field.setVisible(show)
+
 	def _show_notification(self,message:str,persistent:bool=False)->None:
 		session=getattr(self,"session",None)
 		if session is not None and hasattr(session,"show_tooltip"):
@@ -247,57 +401,76 @@ class AnalysisTab(QWidget):
 	@staticmethod
 	def _set_btn_color(btn,color:str)->None:
 		btn.setStyleSheet(f"background-color: {color};")
-	def _load_uncertainty_style_for_active(self)->None:
+
+	def _load_uncertainty_style_for_active(self) -> None:
 		from graphs.analysis.uncertainty import normalize_uncertainty_style
-		active=self.controller.get_active_tool()
-		if active is None:
-			return
-		style:Dict[str,Any]={}
-		if active.sources:
-			curve=self.session.graph_main.get_curve(active.sources[0].root_name)
-			if curve is not None:
-				store=getattr(curve,"store",None)
-				if store is not None:
-					style=dict(getattr(store,"uncertainty_style",{}) or {})
-					if not style and getattr(store,"uncertainty_records",None):
-						style=dict(store.uncertainty_records[0].style or {})
-		style=normalize_uncertainty_style(style)
-		self._suppress_unc=True
+		curve = None
+		active = self.controller.get_active_tool()
+		if active is not None and active.sources:
+			curve = self.session.graph_main.get_curve(active.sources[0].root_name)
+		if curve is None:
+			curve = self._first_scope_uncertainty_curve()
+		style: Dict[str, Any] = {}
+		if curve is not None:
+			store = getattr(curve, "store", None)
+			if store is not None:
+				style = dict(getattr(store, "uncertainty_style", {}) or {})
+				if not style and getattr(store, "uncertainty_records", None):
+					style = dict(store.uncertainty_records[0].style or {})
+		style = normalize_uncertainty_style(style)
+		self._suppress_unc = True
 		try:
-			idx=self.unc_mode_combo.findData(style.get("mode","bars"))
-			if idx>=0:
+			idx = self.unc_mode_combo.findData(style.get("mode", "bars"))
+			if idx >= 0:
 				self.unc_mode_combo.setCurrentIndex(idx)
-			color=style.get("color","auto")
-			auto=( not color) or (color=="auto")
+			color = style.get("color", "auto")
+			auto = (not color) or (color == "auto")
 			self.unc_auto_check.setChecked(auto)
-			self.unc_color_btn.setEnabled( not auto)
+			self.unc_color_btn.setEnabled(not auto)
 			if auto:
 				self.unc_color_btn.setText(_TR("Авто"))
-				self._set_btn_color(self.unc_color_btn,"#cccccc")
+				self._set_btn_color(self.unc_color_btn, "#cccccc")
 			else:
 				self.unc_color_btn.setText(str(color))
-				self._set_btn_color(self.unc_color_btn,str(color))
-			self.unc_width_spin.setValue(int(style.get("width",1)))
-			self.unc_alpha_spin.setValue(int(round(int(style.get("alpha",180))/255*100)))
-			self.unc_cap_spin.setValue(int(style.get("cap_size",6)))
+				self._set_btn_color(self.unc_color_btn, str(color))
+			self.unc_width_spin.setValue(int(style.get("width", 1)))
+			self.unc_alpha_spin.setValue(int(round(int(style.get("alpha", 180)) / 255 * 100)))
+			self.unc_cap_spin.setValue(int(style.get("cap_size", 6)))
 		finally:
-			self._suppress_unc=False
-	def _apply_uncertainty_style_live(self,*_args)->None:
+			self._suppress_unc = False
+
+
+	def _apply_uncertainty_style_live(self, *_args) -> None:
 		if self._suppress_unc:
 			return
-		active=self.controller.get_active_tool()
-		if active is None or active.tool_id!="uncertainty.estimate":
-			return
 		from graphs.analysis.uncertainty import normalize_uncertainty_style
-		auto=self.unc_auto_check.isChecked()
-		color="auto"if auto else self._color_from_btn(self.unc_color_btn,"#cccccc")
-		alpha=int(round(self.unc_alpha_spin.value()/100.0*255))
-		style=normalize_uncertainty_style({"mode":self.unc_mode_combo.currentData() or "bars","color":color,"width":int(self.unc_width_spin.value()),"alpha":alpha,"cap_size":int(self.unc_cap_spin.value()),})
-		for snap in active.sources:
+		active = self.controller.get_active_tool()
+		if active is not None and not self._is_uncertainty_family(active.tool_id):
+			return
+		auto = self.unc_auto_check.isChecked()
+		color = "auto" if auto else self._color_from_btn(self.unc_color_btn, "#cccccc")
+		alpha = int(round(self.unc_alpha_spin.value() / 100.0 * 255))
+		style = normalize_uncertainty_style({
+			"mode": self.unc_mode_combo.currentData() or "bars",
+			"color": color,
+			"width": int(self.unc_width_spin.value()),
+			"alpha": alpha,
+			"cap_size": int(self.unc_cap_spin.value()),
+		})
+		if active is not None:
+			targets = [snap.root_name for snap in active.sources]
+		else:
+			targets = []
+			for curve in self.curves:
+				store = getattr(curve, "store", None)
+				if store is not None and getattr(store, "uncertainty_records", None):
+					targets.append(curve.rel_data.root_name)
+		for root_name in targets:
 			try:
-				self.controller.set_uncertainty_style(snap.root_name,style)
+				self.controller.set_uncertainty_style(root_name, style)
 			except Exception:
-				logger.exception("set_uncertainty_style failed for %s",snap.root_name)
+				logger.exception("set_uncertainty_style failed for %s", root_name)
+
 	def _choose_unc_color(self)->None:
 		current=self._color_from_btn(self.unc_color_btn,"#cccccc")
 		def on_selected(color:QColor)->None:
@@ -313,13 +486,16 @@ class AnalysisTab(QWidget):
 			self.unc_color_btn.setEnabled(True)
 			self._apply_uncertainty_style_live()
 		pick_color(self.unc_color_btn,current,on_selected,self)
-	def set_curves(self,curves:List[Any])->None:
-		self.curves=[c for c in curves if hasattr(c,"rel_data")]
-		self._last_results_signature=None
-		self._reload_artifacts()
-		if hasattr(self,"scope_label"):
-			names=[c.curve_name for c in self.curves]
-			self.scope_label.setText(", ".join(names)if names else"—")
+	
+	def set_curves(self, curves: List[Any]) -> None:
+		self.curves = [c for c in curves if hasattr(c, "rel_data")]
+		self._last_results_signature = None
+		self._on_artifacts_changed()
+		if hasattr(self, "scope_label"):
+			names = [c.curve_name for c in self.curves]
+			self.scope_label.setText(", ".join(names) if names else "—")
+
+
 	@staticmethod
 	def _params_signature(params)->str:
 		try:
@@ -490,52 +666,54 @@ class AnalysisTab(QWidget):
 			except TypeError:
 				pass
 		return "\n".join(lines)
-	def _build_uncertainty_row(self,curve,record)->QWidget:
-		wrapper=QWidget()
-		vl=QVBoxLayout(wrapper)
-		vl.setContentsMargins(0,0,0,0)
+
+	def _build_uncertainty_row(self, curve, record) -> QWidget:
+		wrapper = QWidget()
+		vl = QVBoxLayout(wrapper)
+		vl.setContentsMargins(0, 0, 0, 0)
 		vl.setSpacing(0)
-		header=QWidget()
-		hl=QHBoxLayout(header)
-		hl.setContentsMargins(4,2,4,2)
-		key=str(getattr(record,"id",""))
-		expanded=key not in self._collapsed_uncertainties
-		toggle=QToolButton()
+		header = QWidget()
+		hl = QHBoxLayout(header)
+		hl.setContentsMargins(4, 2, 4, 2)
+		key = str(getattr(record, "id", ""))
+		expanded = key in self._expanded_uncertainties
+		toggle = QToolButton()
 		toggle.setCheckable(True)
 		toggle.setChecked(expanded)
 		toggle.setArrowType(Qt.DownArrow if expanded else Qt.RightArrow)
 		toggle.setAutoRaise(True)
-		toggle.setFixedSize(18,18)
+		toggle.setFixedSize(18, 18)
 		hl.addWidget(toggle)
-		method_label=tr_analysis(f"analysis.param.uncertainty.method.{record.method}",str(record.method),)
-		cb=QCheckBox(f"{_TR('Погрешности точек')} ({method_label})")
-		active_ids=getattr(curve.store,"active_uncertainty_ids",set()) or set()
+		method_label = tr_analysis(f"analysis.param.uncertainty.method.{record.method}", str(record.method))
+		cb = QCheckBox(f"{_TR('Погрешности точек')} ({method_label})")
+		active_ids = getattr(curve.store, "active_uncertainty_ids", set()) or set()
 		cb.setChecked(record.id in active_ids)
-		cb.stateChanged.connect(lambda st,rn=curve.rel_data.root_name,rid=record.id:self.controller.set_uncertainty_visible(rn,rid,st!=0))
-		hl.addWidget(cb,1)
-		copy_btn=QPushButton("📋")
+		cb.stateChanged.connect(lambda st, rn=curve.rel_data.root_name, rid=record.id: self.controller.set_uncertainty_visible(rn, rid, st != 0))
+		hl.addWidget(cb, 1)
+		copy_btn = QPushButton("📋")
 		copy_btn.setFixedWidth(28)
 		copy_btn.setToolTip(_TR("Скопировать в буфер обмена"))
 		copy_btn.setCursor(Qt.PointingHandCursor)
-		copy_btn.clicked.connect(lambda _c=False,r=record,b=copy_btn:self._copy_text(self._format_uncertainty_text(r),b))
+		copy_btn.clicked.connect(lambda _c=False, r=record, b=copy_btn: self._copy_text(self._format_uncertainty_text(r), b))
 		hl.addWidget(copy_btn)
-		del_btn=QPushButton("×")
+		del_btn = QPushButton("×")
 		del_btn.setFixedWidth(24)
-		del_btn.clicked.connect(lambda _,rn=curve.rel_data.root_name,rid=record.id:self.controller.remove_uncertainty(rn,rid))
+		del_btn.clicked.connect(lambda _, rn=curve.rel_data.root_name, rid=record.id: self.controller.remove_uncertainty(rn, rid))
 		hl.addWidget(del_btn)
 		vl.addWidget(header)
-		details=self._build_uncertainty_details(record)
+		details = self._build_uncertainty_details(record)
 		details.setVisible(expanded)
 		vl.addWidget(details)
-		def _on_toggle(checked:bool)->None:
+		def _on_toggle(checked: bool) -> None:
 			details.setVisible(bool(checked))
 			toggle.setArrowType(Qt.DownArrow if checked else Qt.RightArrow)
 			if checked:
-				self._collapsed_uncertainties.discard(key)
+				self._expanded_uncertainties.add(key)
 			else:
-				self._collapsed_uncertainties.add(key)
+				self._expanded_uncertainties.discard(key)
 		toggle.toggled.connect(_on_toggle)
 		return wrapper
+	
 	def _build_uncertainty_details(self,record)->QWidget:
 		w=QWidget()
 		vl=QVBoxLayout(w)
@@ -578,49 +756,52 @@ class AnalysisTab(QWidget):
 			except TypeError:
 				pass
 		return w
-	def _build_artifact_row(self,artifact)->QWidget:
-		wrapper=QWidget()
-		vl=QVBoxLayout(wrapper)
-		vl.setContentsMargins(0,0,0,0)
+	
+	def _build_artifact_row(self, artifact) -> QWidget:
+		wrapper = QWidget()
+		vl = QVBoxLayout(wrapper)
+		vl.setContentsMargins(0, 0, 0, 0)
 		vl.setSpacing(0)
-		header=QWidget()
-		hl=QHBoxLayout(header)
-		hl.setContentsMargins(4,2,4,2)
-		expanded=artifact.id not in self._collapsed_artifacts
-		toggle=QToolButton()
+		header = QWidget()
+		hl = QHBoxLayout(header)
+		hl.setContentsMargins(4, 2, 4, 2)
+		expanded = artifact.id in self._expanded_artifacts
+		toggle = QToolButton()
 		toggle.setCheckable(True)
 		toggle.setChecked(expanded)
 		toggle.setArrowType(Qt.DownArrow if expanded else Qt.RightArrow)
 		toggle.setAutoRaise(True)
-		toggle.setFixedSize(18,18)
+		toggle.setFixedSize(18, 18)
 		hl.addWidget(toggle)
-		cb=QCheckBox(self._resolve_tool_title(artifact.tool_id))
+		cb = QCheckBox(self._resolve_tool_title(artifact.tool_id))
 		cb.setChecked(artifact.visibility)
-		cb.stateChanged.connect(lambda st,aid=artifact.id:self.controller.set_artifact_visibility(aid,st!=0))
-		hl.addWidget(cb,1)
-		copy_btn=QPushButton("📋")
+		cb.stateChanged.connect(lambda st, aid=artifact.id: self.controller.set_artifact_visibility(aid, st != 0))
+		hl.addWidget(cb, 1)
+		copy_btn = QPushButton("📋")
 		copy_btn.setFixedWidth(28)
 		copy_btn.setToolTip(_TR("Скопировать в буфер обмена"))
 		copy_btn.setCursor(Qt.PointingHandCursor)
-		copy_btn.clicked.connect(lambda _c=False,a=artifact,b=copy_btn:self._copy_text(self._format_artifact_text(a),b))
+		copy_btn.clicked.connect(lambda _c=False, a=artifact, b=copy_btn: self._copy_text(self._format_artifact_text(a), b))
 		hl.addWidget(copy_btn)
-		del_btn=QPushButton("×")
+		del_btn = QPushButton("×")
 		del_btn.setFixedWidth(24)
-		del_btn.clicked.connect(lambda _,aid=artifact.id:self.controller.remove_artifact(aid))
+		del_btn.clicked.connect(lambda _, aid=artifact.id: self.controller.remove_artifact(aid))
 		hl.addWidget(del_btn)
 		vl.addWidget(header)
-		details=self._build_artifact_details(artifact)
+		details = self._build_artifact_details(artifact)
 		details.setVisible(expanded)
 		vl.addWidget(details)
-		def _on_toggle(checked:bool)->None:
+		def _on_toggle(checked: bool) -> None:
 			details.setVisible(bool(checked))
 			toggle.setArrowType(Qt.DownArrow if checked else Qt.RightArrow)
 			if checked:
-				self._collapsed_artifacts.discard(artifact.id)
+				self._expanded_artifacts.add(artifact.id)
 			else:
-				self._collapsed_artifacts.add(artifact.id)
+				self._expanded_artifacts.discard(artifact.id)
 		toggle.toggled.connect(_on_toggle)
 		return wrapper
+
+	
 	def _build_artifact_details(self,artifact)->QWidget:
 		w=QWidget()
 		vl=QVBoxLayout(w)
@@ -824,36 +1005,74 @@ class AnalysisTab(QWidget):
 		if isinstance(v,dict):
 			return f"{{{len(v)}}}"
 		return str(v)
-	def _on_tool_activated(self,tool_id:str)->None:
-		desc=self.registry.get(tool_id)
+
+	def _add_formula_button_row(self) -> None:
+		btn = QPushButton(_TR("Ввести формулу погрешности…"))
+		btn.setToolTip(_TR("Открыть редактор формулы для ручного режима «По формуле»"))
+		btn.clicked.connect(self._open_formula_dialog)
+		self.params_form.addRow(btn)
+
+	def _open_formula_dialog(self) -> None:
+		widget = self._param_widgets.get("y_err_formula")
+		current = widget.text() if widget is not None else ""
+		x_data = None
+		y_data = None
+		active = self.controller.get_active_tool()
+		if active is not None and active.sources:
+			curve = self.session.graph_main.get_curve(active.sources[0].root_name)
+			if curve is not None:
+				x_data, y_data = curve.filtered_x_data, curve.filtered_y_data
+		dialog = UncertaintyFormulaDialog(current, x_data, y_data, self)
+		if dialog.exec_() != QDialog.Accepted:
+			return
+		formula = dialog.formula()
+		if widget is not None and widget.text() != formula:
+			widget.setText(formula)
+		self._param_changed("y_err_formula", formula)
+		self._unc_live_debounce.start()
+	
+	def _on_tool_activated(self, tool_id: str) -> None:
+		desc = self.registry.get(tool_id)
 		if desc is None:
 			return
 		self.active_title.setText(self._resolve_title(desc))
 		self._rebuild_params(desc)
+		if tool_id == "uncertainty.manual.formula":
+			self._add_formula_button_row()
 		self.active_group.setVisible(True)
-		is_unc=(tool_id=="uncertainty.estimate")
+		is_unc = self._is_uncertainty_family(tool_id)
 		self.unc_style_group.setVisible(is_unc)
 		if is_unc:
 			self._load_uncertainty_style_for_active()
-	def _on_tool_deactivated(self)->None:
+		self._update_apply_button_state()
+
+
+	def _on_tool_deactivated(self) -> None:
 		self.active_group.setVisible(False)
 		self._param_widgets.clear()
 		self._clear_params_form()
 		self.unc_style_group.setVisible(False)
 		self._unc_live_debounce.stop()
-	def _rebuild_params(self,desc)->None:
+		self._refresh_style_panel()
+		self._update_apply_button_state()
+
+	def _rebuild_params(self, desc) -> None:
 		self._clear_params_form()
 		self._param_widgets.clear()
+		self._param_rows.clear()
 		for param in desc.param_schema:
-			w=self._build_param_widget(param)
+			w = self._build_param_widget(param)
 			if w is not None:
-				self._param_widgets[param.name]=w
-				title=tr_analysis(param.title_key)
-				self.params_form.addRow(title,w)
+				self._param_widgets[param.name] = w
+				title = tr_analysis(param.title_key)
+				self.params_form.addRow(title, w)
+				self._param_rows[param.name] = (self.params_form.labelForField(w), w)
 				if param.tooltip_key:
-					tip=tr_analysis(param.tooltip_key)
+					tip = tr_analysis(param.tooltip_key)
 					if tip:
 						w.setToolTip(tip)
+		self._update_uncertainty_estimate_visibility(desc.tool_id)
+
 	def _clear_params_form(self)->None:
 		while self.params_form.count():
 			item=self.params_form.takeAt(0)

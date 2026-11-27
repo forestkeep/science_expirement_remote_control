@@ -141,6 +141,13 @@ class AnalysisToolDescriptor:
     is_async: bool = False
 
 
+UNCERTAINTY_TOOL_IDS = (
+    "uncertainty.estimate",
+    "uncertainty.manual.fixed",
+    "uncertainty.manual.percent",
+    "uncertainty.manual.formula",
+)
+
 # ---------------------------------------------------------------------
 # Локализация. Русский текст — источник перевода.
 # ---------------------------------------------------------------------
@@ -291,10 +298,29 @@ _RU_TITLES = {
     "analysis.param.uncertainty.method.ci95": "Доверительный интервал 95 %",
     "analysis.param.uncertainty.method.bootstrap": "Бутстрап",
     "analysis.param.uncertainty.method.manual": "Вручную (фиксированная)",
+
+    "analysis.param.uncertainty.manual_mode": "Режим ручного ввода",
+    "analysis.param.uncertainty.manual_mode.tooltip": "Как задавать погрешность при методе «Вручную»: фиксированное значение, процент от |Y| или формула",
+    "analysis.param.uncertainty.manual_mode.fixed": "Фиксированное значение",
+    "analysis.param.uncertainty.manual_mode.percent": "Процент от Y",
+    "analysis.param.uncertainty.manual_mode.formula": "По формуле",
+    "analysis.param.uncertainty.y_err_percent": "Y-погрешность, %",
+    "analysis.param.uncertainty.y_err_percent.tooltip": "Погрешность в процентах от модуля значения Y (5 → ±5 % от |y|)",
+    "analysis.param.uncertainty.y_err_formula": "Формула Y-погрешности",
+    "analysis.param.uncertainty.y_err_formula.tooltip": "Формула от x и y, например: 0.1*abs(y)+0.05. Доступны: x, y, abs, sqrt, exp, log, sin, cos, min, max, pow, pi, e, np",
+}
+
+_RU_TITLES_EXTRA = {
+    "analysis.tool.uncertainty.manual.fixed.title": 'Погрешности точек — ручной("фиксированное")',
+    "analysis.tool.uncertainty.manual.fixed.tooltip": "Фиксированное значение погрешности для всех точек кривой",
+    "analysis.tool.uncertainty.manual.percent.title": 'Погрешности точек — ручной("процент")',
+    "analysis.tool.uncertainty.manual.percent.tooltip": "Погрешность в процентах от модуля значения Y",
+    "analysis.tool.uncertainty.manual.formula.title": 'Погрешности точек — ручной("формула")',
+    "analysis.tool.uncertainty.manual.formula.tooltip": "Погрешность вычисляется по формуле от x и y",
 }
 
 
 def tr_analysis(key: str, default: str = "") -> str:
     from PyQt5.QtWidgets import QApplication
-    fallback = default or _RU_TITLES.get(key, key)
+    fallback = default or _RU_TITLES.get(key) or _RU_TITLES_EXTRA.get(key, key)
     return QApplication.translate("analysis", fallback)

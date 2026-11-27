@@ -33,7 +33,7 @@ class FFTStrategy(AnalysisStrategy):
 			amplitude=np.abs(spectrum)
 			xs.append(freqs)
 			ys.append(amplitude)
-			x_label=self._make_freq_label(getattr(snap,"x_name",""))
+			#x_label=self._make_freq_label(getattr(snap,"x_name",""))
 			details.append({"curve":snap.root_name,"x_label":x_label,"y_label":"|A|","tab_title":f"Спектр: {snap.curve_name or snap.root_name}"})
 		return DomainPayload(x=xs,y=ys,x_label=x_label,y_label="|A|",tab_title="Спектр",),details
 	def describe(self,params):

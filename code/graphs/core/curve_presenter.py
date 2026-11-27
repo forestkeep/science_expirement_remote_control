@@ -315,10 +315,16 @@ class CurvePresenter:
         except Exception:
             logger.exception("add_to_graph: set_error_bars failed")
 
-    def remove_from_graph(self, viewbox) -> None:
+    def remove_from_graph(self, viewbox):
         info = self.plot_items.pop(viewbox, None)
         if info is None:
             return
+        for eb in info.get('error_bars', []) or []:
+            try:
+                viewbox.removeItem(eb)
+            except (AttributeError, RuntimeError) as exc:
+                logger.debug("remove_from_graph: removeItem(eb): %s", exc)
+        info['error_bars'] = []
         try:
             viewbox.removeItem(info['item'])
         finally:
@@ -453,17 +459,19 @@ class CurvePresenter:
             return
         x = np.asarray(self.store.filtered_x_data, dtype=float)
         y = np.asarray(self.store.filtered_y_data, dtype=float)
-        if x.size == 0 or y.size == 0:
+        if x.size == 0 or y.size == 0 or x.shape != y.shape:
             return
         for viewbox, info in self.plot_items.items():
             bars = []
             for rec in records:
                 try:
-                    for item in self._build_error_items(viewbox, rec, x, y):
-                        viewbox.addItem(item)
-                    bars.append(item)
+                    items = self._build_error_items(viewbox, rec, x, y)
                 except Exception:
                     logger.exception("set_error_bars failed")
+                    continue
+                for item in items:
+                    viewbox.addItem(item)
+                bars.extend(items)
             info["error_bars"] = bars
 
     def _build_error_items(self, viewbox, rec, x, y) -> list:
@@ -490,6 +498,7 @@ class CurvePresenter:
         yerr = np.asarray(yerr_raw, dtype=float)
         if yerr.size != y.size:
             return []
+        mask = np.isfinite(yerr) & (yerr > 0) & np.isfinite(y) & np.isfinite(x)
         items = []
         if mode == "line":
             items.append(pg.PlotDataItem(x, y + yerr, pen=pen))
@@ -503,20 +512,31 @@ class CurvePresenter:
             lower = pg.PlotDataItem(x, y - yerr, pen=pg.mkPen(None))
             fill = pg.FillBetweenItem(upper, lower, brush=fill_brush)
             return [upper, lower, fill]
-        if mode == "bars":
-            xs, ys = [], []
-            for xi, yi, ei in zip(x, y, yerr):
-                if not np.isfinite(ei) or ei <= 0:
-                    continue
-                xs.extend([xi, xi, float('nan')])
-                ys.extend([yi - ei, yi + ei, float('nan')])
-            if xs:
-                items.append(pg.PlotDataItem(np.asarray(xs), np.asarray(ys), pen=pen, connect='finite'))
+        xm = x[mask]
+        ytop = (y + yerr)[mask]
+        ybot = (y - yerr)[mask]
+        if xm.size == 0:
+            return items
+        if mode == "caps":
             if cap_size > 0:
                 size = max(2, cap_size)
-                items.append(pg.ScatterPlotItem(x=x, y=y + yerr, symbol='_', size=size, pen=pen, brush=brush, pxMode=True))
-                items.append(pg.ScatterPlotItem(x=x, y=y - yerr, symbol='_', size=size, pen=pen, brush=brush, pxMode=True))
+                items.append(pg.ScatterPlotItem(x=xm, y=ytop, symbol='_', size=size, pen=pen, brush=brush, pxMode=True))
+                items.append(pg.ScatterPlotItem(x=xm, y=ybot, symbol='_', size=size, pen=pen, brush=brush, pxMode=True))
             return items
+        xs = np.empty(xm.size * 3, dtype=float)
+        ys = np.empty(xm.size * 3, dtype=float)
+        xs[0::3] = xm
+        xs[1::3] = xm
+        xs[2::3] = np.nan
+        ys[0::3] = ybot
+        ys[1::3] = ytop
+        ys[2::3] = np.nan
+        items.append(pg.PlotDataItem(xs, ys, pen=pen, connect='finite'))
+        if cap_size > 0:
+            size = max(2, cap_size)
+            items.append(pg.ScatterPlotItem(x=xm, y=ytop, symbol='_', size=size, pen=pen, brush=brush, pxMode=True))
+            items.append(pg.ScatterPlotItem(x=xm, y=ybot, symbol='_', size=size, pen=pen, brush=brush, pxMode=True))
+        return items
 
 
 _SELECTION_COLOR = (100, 100, 100)

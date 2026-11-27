@@ -24,7 +24,7 @@ class numShowPointsClass(QWidget):
 
         self.radio_all = QRadioButton(QApplication.translate("GraphWindow", "Все точки"))
         self.radio_all.setChecked(True)
-        
+
         self.radio_window = QRadioButton(QApplication.translate("GraphWindow", "Окно:"))
         self._mode_group = QButtonGroup(self)
         self._mode_group.addButton(self.radio_all, 0)
@@ -36,12 +36,12 @@ class numShowPointsClass(QWidget):
         self.countbox.setEnabled(False)
         self.countbox.setSuffix(QApplication.translate("GraphWindow", " точек"))
 
-        # Вертикальный layout для связанных элементов
-        vbox_window = QVBoxLayout()
-        vbox_window.setContentsMargins(0, 0, 0, 0)
-        vbox_window.setSpacing(2)
-        vbox_window.addWidget(self.radio_window)
-        vbox_window.addWidget(self.countbox)
+        # Горизонтальный layout: радиокнопка «Окно:» и счётчик в одну строку
+        hbox_window = QHBoxLayout()
+        hbox_window.setContentsMargins(0, 0, 0, 0)
+        hbox_window.setSpacing(6)
+        hbox_window.addWidget(self.radio_window)
+        hbox_window.addWidget(self.countbox)
 
         self.check_lines = QCheckBox(QApplication.translate("GraphWindow", "Соединять линиями"))
         self.check_lines.setChecked(True)
@@ -53,7 +53,7 @@ class numShowPointsClass(QWidget):
 
         # Размещаем элементы в горизонтальный ряд
         hbox.addWidget(self.radio_all, alignment=Qt.AlignTop)
-        hbox.addLayout(vbox_window)
+        hbox.addLayout(hbox_window, alignment=Qt.AlignTop)
         hbox.addWidget(self.check_lines, alignment=Qt.AlignTop)
         hbox.addWidget(self.check_markers, alignment=Qt.AlignTop)
         hbox.addStretch()

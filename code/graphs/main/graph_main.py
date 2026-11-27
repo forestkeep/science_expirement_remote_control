@@ -108,11 +108,14 @@ class manageGraph(QObject):
 
     def eventFilter(self, watched,event):
         from PyQt5.QtCore import QEvent
-        if watched is self.graphView.viewport() and event.type()==QEvent.Leave:
-            try:
-                self.main_class.clear_cursor_position()
-            except Exception:
-                logger.debug("eventFilter clear cursor failed",exc_info=True)
+        try:
+            if watched is self.graphView.viewport() and event.type()==QEvent.Leave:
+                try:
+                    self.main_class.clear_cursor_position()
+                except Exception:
+                    logger.debug("eventFilter clear cursor failed",exc_info=True)
+        except Exception as ex:
+            logger.info(f"{ex=}")
         return super().eventFilter(watched,event) if hasattr(super(),"eventFilter") else False
 
 
@@ -325,35 +328,41 @@ class manageGraph(QObject):
     def hide_second_line_grid(self):
         self.graphView.hide_second_line_grid()
 
-    def update_data(self, data_first_axis: list[relationData], data_second_axis: list[relationData], is_updated=False):
+    def update_data(self,data_first_axis:list[relationData],data_second_axis:list[relationData],is_updated=False):
         self.hide_second_line_grid()
         logger.info(f"update_data {data_first_axis} {data_second_axis} {is_updated=}")
         if not is_updated:
-            first_roots = {d.root_name for d in data_first_axis}
-            second_roots = {d.root_name for d in data_second_axis}
-            for key, curve in self.__stack_curve.items():
+            first_roots={d.root_name for d in data_first_axis}
+            second_roots={d.root_name for d in data_second_axis}
+            ctrl=getattr(self.main_class,"analysis_controller",None)
+            for key,curve in self.__stack_curve.items():
                 if not curve.is_draw:
                     continue
-                if getattr(curve.rel_data, "is_gen", False):
+                if getattr(curve.rel_data,"is_gen",False):
                     continue
                 if key not in first_roots and key not in second_roots:
                     logger.info(f"Удаление кривой {curve.curve_name} из графика")
+                    if ctrl is not None:
+                        ctrl.on_source_hidden(key)
                     curve.delete_curve_from_graph()
-        self._process_axis_curves(data_first_axis, self.graphView, self.graphView.legend, 1, is_updated)
-        self._process_axis_curves(data_second_axis, self.graphView.second_graphView, self.graphView.legend2, 2, is_updated)
+        self._process_axis_curves(data_first_axis,self.graphView,self.graphView.legend,1,is_updated)
+        self._process_axis_curves(data_second_axis,self.graphView.second_graphView,self.graphView.legend2,2,is_updated)
         self._refresh_tree_visibility()
 
     def _process_axis_curves(self, data_list: list[relationData], graph, legend, axis_num, is_updated):
         for data in data_list:
             self._handle_curve(data, graph, legend, axis_num, is_updated)
 
-    def _handle_curve(self, data: relationData, graph, legend, axis_num, is_updated):
-        curve = self.__stack_curve.get(data.root_name)
+    def _handle_curve(self,data:relationData,graph,legend,axis_num,is_updated):
+        curve=self.__stack_curve.get(data.root_name)
         if curve is None:
-            self.create_and_place_curve(data, graph, legend, axis_num)
+            self.create_and_place_curve(data,graph,legend,axis_num)
         elif not curve.is_draw:
-            curve.number_axis = axis_num
-            curve.add_to_graph(graph, legend, axis_num)
+            curve.number_axis=axis_num
+            curve.add_to_graph(graph,legend,axis_num)
+            ctrl=getattr(self.main_class,"analysis_controller",None)
+            if ctrl is not None:
+                ctrl.on_source_shown(data.root_name)
             if self.main_class.is_live():
                 curve.setData(data)
         elif is_updated:

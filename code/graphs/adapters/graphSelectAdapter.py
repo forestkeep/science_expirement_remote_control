@@ -64,35 +64,23 @@ class graphSelectAdapter:
     def _on_showing_all_points(self, state: bool) -> None:
         self.graph.show_all_points(bool(state))
 
-    def hide_curve(self, curve_data_obj: linearData):
-        # 1. Сначала скрываем артефакты анализа, привязанные к этой кривой.
-        #    Артефакты матчатся по root_name ("y/x"), а не по y_root_name ("y").
-        if not curve_data_obj.rel_data.is_gen:
-            ctrl = getattr(self.main_class, "analysis_controller", None)
-            if ctrl is not None:
-                ctrl.on_source_hidden(curve_data_obj.rel_data.root_name)
-
-        # 2. Убираем саму кривую с графика и из легенды.
+    def hide_curve(self,curve_data_obj:linearData):
+        ctrl=getattr(self.main_class,"analysis_controller",None)
+        if ctrl is not None:
+            ctrl.on_source_hidden(curve_data_obj.rel_data.root_name)
         curve_data_obj.delete_curve_from_graph()
-
         if curve_data_obj.rel_data.is_gen:
-            # Генерируемые кривые в селекторе не участвуют — снимать выделение не с чего.
             return
-
-        y_name = curve_data_obj.rel_data.y_root_name
-        axis = curve_data_obj.number_axis
-        if axis == 2:
-            first, second = [], [y_name]
-        elif axis == 1:
-            first, second = [y_name], []
+        y_name=curve_data_obj.rel_data.y_root_name
+        axis=curve_data_obj.number_axis
+        if axis==2:
+            first,second=[],[y_name]
+        elif axis==1:
+            first,second=[y_name],[]
         else:
             logger.warning(f"hide_curve: unknown axis {axis} for {y_name}")
             return
-
-        # 3. Снимаем выделение в селекторе. Сигнал parameters_updated вызовет
-        #    parameters_choised → update_data, но кривой уже нет в data_manager
-        #    для этой оси (Y вычищен), поэтому _handle_curve её не вернёт.
-        self.selector.clear_selections("", first, second, is_signal=True)
+        self.selector.clear_selections("",first,second,is_signal=True)
 
     def stop_session(self):
         """
@@ -164,48 +152,34 @@ class graphSelectAdapter:
             self.hide_curve(curve_data_obj)
         self.graph.destroy_curve(curve_data_obj)
 
-    def show_curve(self, curve_data_obj: linearData):
-        paramx, _, _ = self.selector.get_parameters()
-        curve_x = curve_data_obj.rel_data.x_root_name
-
-        # X селектора не задан — не блокируем; при заданном требуем совпадения
-        if paramx and paramx != curve_x:
-            self.main_class.show_tooltip(
-                message=QApplication.translate("GraphWindow", "Кривая принадлежит другому пространству")
-            )
+    def show_curve(self,curve_data_obj:linearData):
+        paramx,_,_=self.selector.get_parameters()
+        curve_x=curve_data_obj.rel_data.x_root_name
+        if paramx and paramx!=curve_x:
+            self.main_class.show_tooltip(message=QApplication.translate("GraphWindow","Кривая принадлежит другому пространству"))
             return
-
-        y_name = curve_data_obj.rel_data.y_root_name
-
+        y_name=curve_data_obj.rel_data.y_root_name
         if curve_data_obj.rel_data.is_gen:
-            if curve_data_obj.number_axis == 1:
-                curve_data_obj.add_to_graph(
-                    graph_field=self.graph.graphView,
-                    legend_field=self.graph.graphView.legend,
-                    number_axis=1,
-                )
-            elif curve_data_obj.number_axis == 2:
-                curve_data_obj.add_to_graph(
-                    graph_field=self.graph.graphView.second_graphView,
-                    legend_field=self.graph.graphView.legend2,
-                    number_axis=2,
-                )
+            if curve_data_obj.number_axis==1:
+                curve_data_obj.add_to_graph(graph_field=self.graph.graphView,legend_field=self.graph.graphView.legend,number_axis=1,)
+            elif curve_data_obj.number_axis==2:
+                curve_data_obj.add_to_graph(graph_field=self.graph.graphView.second_graphView,legend_field=self.graph.graphView.legend2,number_axis=2,)
             else:
                 logger.warning(f"show_curve: gen curve without axis {y_name}")
+                return
+            ctrl=getattr(self.main_class,"analysis_controller",None)
+            if ctrl is not None:
+                ctrl.on_source_shown(curve_data_obj.rel_data.root_name)
             return
-
-        axis = curve_data_obj.number_axis
-        if axis == 1:
-            self.selector.set_selections("", [y_name], [], is_signal=True)
-        elif axis == 2:
-            self.selector.set_selections("", [], [y_name], is_signal=True)
+        axis=curve_data_obj.number_axis
+        if axis==1:
+            self.selector.set_selections("",[y_name],[],is_signal=True)
+        elif axis==2:
+            self.selector.set_selections("",[],[y_name],is_signal=True)
         else:
             logger.warning(f"show_curve: unknown axis {axis} for {y_name}")
-
-        ctrl = getattr(self.main_class, "analysis_controller", None)
+        ctrl=getattr(self.main_class,"analysis_controller",None)
         if ctrl is not None:
-            # КЛЮЧЕВОЕ: контракт с on_source_hidden симметричен —
-            # туда и сюда идёт root_name ("y/x"), а не y_root_name ("y").
             ctrl.on_source_shown(curve_data_obj.rel_data.root_name)
 
 

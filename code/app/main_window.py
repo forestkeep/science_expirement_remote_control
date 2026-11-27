@@ -170,7 +170,7 @@ class UnifiedMainWindow(QMainWindow):
         self._build_menu_install(mb)
         self._build_menu_edit(mb)
         self._build_menu_data(mb)
-        self._build_menu_analysis(mb)
+        #self._build_menu_analysis(mb)
         self._build_menu_publication(mb)
 
     # -------------------------------------------------- Общие меню
