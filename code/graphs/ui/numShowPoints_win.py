@@ -53,7 +53,7 @@ class numShowPointsClass(QWidget):
 
         # Размещаем элементы в горизонтальный ряд
         hbox.addWidget(self.radio_all, alignment=Qt.AlignTop)
-        hbox.addLayout(hbox_window, alignment=Qt.AlignTop)
+        hbox.addLayout(hbox_window)
         hbox.addWidget(self.check_lines, alignment=Qt.AlignTop)
         hbox.addWidget(self.check_markers, alignment=Qt.AlignTop)
         hbox.addStretch()

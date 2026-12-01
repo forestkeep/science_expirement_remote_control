@@ -551,7 +551,7 @@ class UnifiedMainWindow(QMainWindow):
         self.menu_install.menuAction().setVisible(is_install)
         self.menu_edit.menuAction().setVisible(is_graphs)
         self.menu_data.menuAction().setVisible(is_graphs)
-        self.menu_analysis.menuAction().setVisible(is_graphs)
+        #self.menu_analysis.menuAction().setVisible(is_graphs)
         self.menu_publication.menuAction().setVisible(is_pub)
 
         # Синхронизировать актуальный текст «режим разработчика» —
