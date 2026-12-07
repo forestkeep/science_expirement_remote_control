@@ -338,451 +338,334 @@ class FilterRangeEditor:
         return self._resolve_view(self._curve)
 
 class GraphSession(QWidget):
-    graph_win_close_signal = pyqtSignal(int)
-
-    def __init__(self, id, name, alias_manager, session_controller, simple_mode=False, ses_uuid=None):
+    graph_win_close_signal=pyqtSignal(int)
+    def __init__(self,id,name,alias_manager,session_controller,simple_mode=False,ses_uuid=None):
         super().__init__()
-        self.alias_manager = alias_manager
-        self.notification = None
-        self.session_id = id
-        self.session_controller = session_controller
-        self._session_name = name
-        self.description = None
-        self.uuid = uuid.uuid4().hex if ses_uuid is None else ses_uuid
+        self.alias_manager=alias_manager
+        self.notification=None
+        self.session_id=id
+        self.session_controller=session_controller
+        self._session_name=name
+        self.description=None
+        self.uuid=uuid.uuid4().hex if ses_uuid is None else ses_uuid
         logger.info(f"Session {self.uuid=} created")
-        self._simple_mode = simple_mode
-        self.selection_model = SelectionModel(parent=self)
-
-        self.description = None
-        self.operator = ""
-        self.comment = ""
-        self.active_tab_index = 0
-
-        # per-session undo manager
-        self.undo_manager = SessionUndoManager(parent=self)
-        self.analysis_controller = AnalysisController(self, parent=self)
+        self._simple_mode=simple_mode
+        self.selection_model=SelectionModel(parent=self)
+        self.description=None
+        self.operator=""
+        self.comment=""
+        self.active_tab_index=0
+        self.undo_manager=SessionUndoManager(parent=self)
+        self.analysis_controller=AnalysisController(self,parent=self)
         self.analysis_controller.artifacts_changed.connect(self._sync_analysis_tree)
-
         self.initUI()
-
     @property
-    def mode(self) -> SessionMode:
-        """Режим сессии: LIVE — эксперимент идёт, REVIEW — остановлен/импорт."""
-        if not hasattr(self, "data_manager") or self.data_manager is None:
+    def mode(self)->SessionMode:
+        if not hasattr(self,"data_manager") or self.data_manager is None:
             return SessionMode.REVIEW
         if self.data_manager.is_session_running():
             return SessionMode.LIVE
         return SessionMode.REVIEW
-
-    def is_live(self) -> bool:
-        return self.mode == SessionMode.LIVE
-
-    def can(self, modify: bool = False) -> bool:
-        """Можно ли что-то менять. В LIVE тяжёлые операции запрещены."""
+    def is_live(self)->bool:
+        return self.mode==SessionMode.LIVE
+    def can(self,modify:bool=False)->bool:
         if modify:
-            return self.mode != SessionMode.LIVE
+            return self.mode!=SessionMode.LIVE
         return True
-
     @property
     def session_name(self):
         return self._session_name
-
     @session_name.setter
-    def session_name(self, value):
-        self._session_name = value
-
+    def session_name(self,value):
+        self._session_name=value
     def get_compare_graph(self):
         return self.session_controller.get_compare_graph()
-
-    def animation_start(self, animator):
+    def animation_start(self,animator):
         self.session_controller.animation_start(animator)
-
-    def _sync_analysis_tree(self) -> None:
-        """Синхронизирует AnalysisTreeItem'ы в дереве под источниками."""
-        from graphs.ui.tree_curves import AnalysisTreeItem, CurveTreeItem
+    def _sync_analysis_tree(self)->None:
+        from graphs.ui.tree_curves import AnalysisTreeItem,CurveTreeItem
         for curve_item in self.tree_class.curves:
-            if not isinstance(curve_item, CurveTreeItem):
+            if not isinstance(curve_item,CurveTreeItem):
                 continue
-            root_name = curve_item.curve_data_obj.rel_data.root_name
-            wanted = {a.id: a for a in self.analysis_controller.get_artifacts_for_curve(root_name)}
-            existing = {it.artifact_id: it for it in curve_item.get_analysis_items()}
-            # Удалить отсутствующие
-            for aid, item in existing.items():
+            root_name=curve_item.curve_data_obj.rel_data.root_name
+            wanted={a.id:a for a in self.analysis_controller.get_artifacts_for_curve(root_name)}
+            existing={it.artifact_id:it for it in curve_item.get_analysis_items()}
+            for aid,item in existing.items():
                 if aid not in wanted:
                     curve_item.remove_analysis_item(item)
-            # Добавить новые
-            for aid, art in wanted.items():
+            for aid,art in wanted.items():
                 if aid not in existing:
-                    desc = AnalysisToolRegistry.instance().get(art.tool_id)
-                    human = tr_analysis(desc.title_key) if desc else art.tool_id
-                    text = f"{root_name} → {human}"
+                    desc=AnalysisToolRegistry.instance().get(art.tool_id)
+                    human=tr_analysis(desc.title_key)if desc else art.tool_id
+                    text=f"{root_name} → {human}"
                     if art.description:
-                        text += f" ({art.description})"
-                    new_item = AnalysisTreeItem(aid, text, tool_id=art.tool_id)
+                        text+=f" ({art.description})"
+                    new_item=AnalysisTreeItem(aid,text,tool_id=art.tool_id)
                     if not art.visibility:
-                        f = new_item.font(0)
+                        f=new_item.font(0)
                         f.setItalic(True)
-                        new_item.setFont(0, f)
-                    curve_item.add_analysis_item(new_item, art.order_index)
+                        new_item.setFont(0,f)
+                    curve_item.add_analysis_item(new_item,art.order_index)
 
     def initUI(self):
-        simple = self._simple_mode
-        self.up_lay = QHBoxLayout(self)
-
+        simple=self._simple_mode
+        self.up_lay=QHBoxLayout(self)
         if not simple:
             from graphs.ui.filters_win import filtersClass
-            self.filter_class = filtersClass()
-            self.tree_class = treeWin(
-                main_class=self,
-                action_registry=getattr(self.session_controller, "action_registry", None),
-            )
-            # Клик/выбор в дереве синхронизируется с SelectionModel,
-            # чтобы артефакты анализа подсвечивались на всех графиках.
-            self.tree_class.tree_widget.itemSelectionChanged.connect(
-                self._on_tree_selection_changed
-            )
+            self.filter_class=filtersClass()
+            self.tree_class=treeWin(main_class=self,action_registry=getattr(self.session_controller,"action_registry",None),)
+            self.tree_class.tree_widget.itemSelectionChanged.connect(self._on_tree_selection_changed)
+            if not simple:
+                self.tree_class.analysis_item_removed.connect(self._on_analysis_item_removed)
+                self.tree_class.analysis_item_visibility_toggled.connect(self._on_analysis_item_visibility_toggled)
+                self.tree_class.analysis_item_properties_requested.connect(self._on_analysis_item_properties_requested)
+            self.tabWidget=QTabWidget()
+            splitter=QSplitter()
+            splitter.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Ignored)
+            splitter.setOrientation(1)
+            if not simple:
+                self.left_stack=QStackedWidget()
+                self.left_stack.addWidget(self.tree_class)
+                splitter.addWidget(self.left_stack)
+                splitter.addWidget(self.tabWidget)
+                splitter.setHandleWidth(1)
+                splitter.setStretchFactor(0,3)
+                splitter.setStretchFactor(1,10)
+                one_deca_part=self.width()//10
+                splitter.setSizes([one_deca_part,one_deca_part*9])
+            self.select_win=None
+            if not simple:
+                self.data_manager=graphDataManager(alias_manager=self.alias_manager)
+                self.select_win=paramSelector(alias_manager=self.alias_manager)
+                self.select_controller=paramController(self.select_win,alias_manager=self.alias_manager)
+                self.filter_class.set_filter_slot(self.filters_callback)
+                self.data_manager.stop_current_session.connect(self._on_session_stopped)
+            self.tab1=tabPage(1)
+            self.tab2=tabPage(2)
+            self.tab3=tabPage(3)
+            self.tabWidget.addTab(self.tab1,QApplication.translate("GraphWindow","Графики"))
+            self.tabWidget.addTab(self.tab2,QApplication.translate("GraphWindow","Осциллограммы"))
+            self.tabWidget.addTab(self.tab3,QApplication.translate("GraphWindow","Корреляционная матрица"))
+            self.tabWidget.currentChanged.connect(self._on_tab_changed)
+            self.selector_osc=OscilloscopeSelector()
+            self.graph_main=manageGraph(tablet_page=self.tab1,main_class=self,select_data_wid=self.select_win,alias_manager=self.alias_manager,selection_model=self.selection_model,)
+            self.graph_wave=graphOsc(self.tab2,self.selector_osc,self,alias_manager=self.alias_manager)
+            self.helper_manager=HelperManager(self,parent=self)
+            self.filter_range_editor=FilterRangeEditor(self)
+            self.graph_main.graphView.style_changed.connect(self._on_main_style_changed)
+            if not simple:
+                self.adapter_main_graph=graphSelectAdapter(self.graph_main,self.select_controller,self.data_manager,self.tree_class,'main',self)
+                self.adapter_osc_graph=waveSelectAdapter(self.graph_wave,self.selector_osc,self.data_manager,'osc',self)
 
-        if not simple:
-            self.tree_class.analysis_item_removed.connect(self._on_analysis_item_removed)
-            self.tree_class.analysis_item_visibility_toggled.connect(
-                self._on_analysis_item_visibility_toggled)
-            self.tree_class.analysis_item_properties_requested.connect(
-                self._on_analysis_item_properties_requested)
+            from graphs.ui.correlation_matrix_tab import CorrelationMatrixTab
+            self.correlation_matrix_tab=CorrelationMatrixTab(self)
+            tab3_layout=QVBoxLayout(self.tab3)
+            tab3_layout.setContentsMargins(0,0,0,0)
+            tab3_layout.addWidget(self.correlation_matrix_tab.plot_panel)
 
-        self.tabWidget = QTabWidget()
+            self.right_stack=QStackedWidget()
+            self.inspector=Inspector(self)
+            self.right_stack.addWidget(self.inspector)
+            self.right_stack.addWidget(self.correlation_matrix_tab.inspector_panel)
 
-        splitter = QSplitter()
-        splitter.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
-        splitter.setOrientation(1)
+            if not simple:
+                self.left_stack.addWidget(self.correlation_matrix_tab.selector_panel)
 
-        if not simple:
-            splitter.addWidget(self.tree_class)
-        splitter.addWidget(self.tabWidget)
-
-        splitter.setHandleWidth(1)
-        splitter.setStretchFactor(0, 3)
-        splitter.setStretchFactor(1, 10)
-        splitter.setStretchFactor(2, 1)
-
-        one_deca_part = self.width() // 10
-        splitter.setSizes([one_deca_part, one_deca_part * 9, 0])
-
-        self.select_win = None
-
-        if not simple:
-            self.data_manager = graphDataManager(alias_manager=self.alias_manager)
-            self.select_win = paramSelector(alias_manager=self.alias_manager)
-            self.select_controller = paramController(self.select_win, alias_manager=self.alias_manager)
-            self.filter_class.set_filter_slot(self.filters_callback)
-            self.data_manager.stop_current_session.connect(self._on_session_stopped)
-
-        self.tab1 = tabPage(1)
-        self.tab2 = tabPage(2)
-
-        self.tabWidget.addTab(self.tab1, QApplication.translate("GraphWindow", "Графики"))
-        self.tabWidget.addTab(self.tab2, QApplication.translate("GraphWindow", "Осциллограммы"))
-
-        self.tabWidget.currentChanged.connect(self._on_tab_changed)
-
-        self.selector_osc = OscilloscopeSelector()
-
-        self.graph_main = manageGraph(
-            tablet_page=self.tab1,
-            main_class=self,
-            select_data_wid=self.select_win,
-            alias_manager=self.alias_manager,
-            selection_model=self.selection_model,
-        )
-        self.graph_wave = graphOsc(
-            self.tab2,
-            self.selector_osc,
-            self,
-            alias_manager=self.alias_manager
-        )
-
-        self.helper_manager = HelperManager(self, parent=self)
-        self.filter_range_editor = FilterRangeEditor(self)
-
-        self.graph_main.graphView.style_changed.connect(self._on_main_style_changed)
-
-        if not simple:
-            self.adapter_main_graph = graphSelectAdapter(
-                self.graph_main,
-                self.select_controller,
-                self.data_manager,
-                self.tree_class,
-                'main',
-                self
-            )
-            self.adapter_osc_graph = waveSelectAdapter(
-                self.graph_wave,
-                self.selector_osc,
-                self.data_manager,
-                'osc',
-                self
-            )
-
-        # Горизонтальный сплиттер: слева — графики, справа — инспектор
-        self.main_splitter = QSplitter(Qt.Horizontal)
-        self.main_splitter.addWidget(splitter)
-
-        self.inspector = Inspector(self)
-        self.main_splitter.addWidget(self.inspector)
-
-        self.main_splitter.setSizes([self.width() - 320, 320])
-        self.main_splitter.setStretchFactor(0, 1)
-        self.main_splitter.setStretchFactor(1, 0)
-
-        self.up_lay.addWidget(self.main_splitter)
+            self.main_splitter=QSplitter(Qt.Horizontal)
+            self.main_splitter.addWidget(splitter)
+            self.main_splitter.addWidget(self.right_stack)
+            self.main_splitter.setSizes([self.width()-320,320])
+            self.main_splitter.setStretchFactor(0,1)
+            self.main_splitter.setStretchFactor(1,0)
+            self.up_lay.addWidget(self.main_splitter)
+            for gv in (self.graph_main.graphView,self.graph_wave.graphView,self.graph_wave.graphView_loop):
+                if gv is None:
+                    continue
+                gv.inf_line_added.connect(self._on_inf_line_added)
+                gv.inf_line_removed.connect(self._on_inf_line_removed)
+                gv.appearance_undo_callback=self._on_appearance_changed
+            self.tabWidget.setCurrentIndex(0)
 
 
-        # подключение undo для инфинитных линий обеих вкладок
-        for gv in (self.graph_main.graphView,
-                   self.graph_wave.graphView,
-                   self.graph_wave.graphView_loop):
-            if gv is None:
-                continue
-            gv.inf_line_added.connect(self._on_inf_line_added)
-            gv.inf_line_removed.connect(self._on_inf_line_removed)
-            gv.appearance_undo_callback = self._on_appearance_changed
 
-        self.tabWidget.setCurrentIndex(0)
+    
+    def _on_tab_changed(self,index:int)->None:
+        self.active_tab_index=index
+        if not self._simple_mode:
+            is_corr_tab=(index==2)
+            if hasattr(self,"left_stack") and self.left_stack is not None:
+                target=1 if is_corr_tab else 0
+                if 0<=target<self.left_stack.count():
+                    self.left_stack.setCurrentIndex(target)
+            if hasattr(self,"right_stack") and self.right_stack is not None:
+                target=1 if is_corr_tab else 0
+                if 0<=target<self.right_stack.count():
+                    self.right_stack.setCurrentIndex(target)
+            if is_corr_tab and hasattr(self,"correlation_matrix_tab"):
+                try:
+                    self.correlation_matrix_tab.on_tab_activated()
+                except Exception:
+                    logger.exception("correlation_matrix_tab.on_tab_activated failed")
 
-    def _on_tab_changed(self, index: int) -> None:
-        self.active_tab_index = index
 
-    def _on_tree_selection_changed(self) -> None:
-        """Синхронизировать выделение дерева с SelectionModel."""
+    def _on_tree_selection_changed(self)->None:
         try:
             from graphs.ui.tree_curves import CurveTreeItem
-            selected_curves = []
+            selected_curves=[]
             for item in self.tree_class.tree_widget.selectedItems():
-                root = item
+                root=item
                 while root.parent() is not None:
-                    root = root.parent()
-                if isinstance(root, CurveTreeItem) and root in self.tree_class.curves:
-                    facade = root.curve_data_obj
+                    root=root.parent()
+                if isinstance(root,CurveTreeItem) and root in self.tree_class.curves:
+                    facade=root.curve_data_obj
                     if facade not in selected_curves:
                         selected_curves.append(facade)
             self.selection_model.select(selected_curves)
         except Exception:
             logger.exception("_on_tree_selection_changed failed")
-
-    def _on_main_style_changed(self) -> None:
-        """Скопировать стиль основного графика во все дочерние поля анализа."""
+    def _on_main_style_changed(self)->None:
         if self.sender() is not self.graph_main.graphView:
             return
-
         from graphs.analysis.renderers.base import apply_main_graph_style
-        ctrl = getattr(self, "analysis_controller", None)
+        ctrl=getattr(self,"analysis_controller",None)
         if ctrl is None:
             return
-        renderer = getattr(ctrl, "renderer", None)
+        renderer=getattr(ctrl,"renderer",None)
         if renderer is None:
             return
-
-        failed: list[str] = []
-        for kind, items in (
-            ("attached", getattr(renderer._attached, "_panels", {})),
-            ("domain", getattr(renderer._domain, "_tabs", {})),
-        ):
-            for key, info in items.items():
-                plot = info.get("plot")
+        failed:list[str]=[]
+        for kind,items in (("attached",getattr(renderer._attached,"_panels",{})),("domain",getattr(renderer._domain,"_tabs",{})),):
+            for key,info in items.items():
+                plot=info.get("plot")
                 if plot is None:
                     continue
                 try:
-                    apply_main_graph_style(self, plot)
-                except (AttributeError, RuntimeError, KeyError) as exc:
+                    apply_main_graph_style(self,plot)
+                except(AttributeError,RuntimeError,KeyError)as exc:
                     failed.append(f"{kind}:{key} ({type(exc).__name__}: {exc})")
-
         try:
             renderer._domain.reapply_labels()
-        except (AttributeError, RuntimeError, KeyError) as exc:
+        except(AttributeError,RuntimeError,KeyError)as exc:
             failed.append(f"domain labels: {type(exc).__name__}: {exc}")
-
         if failed:
-            logger.warning(
-                "_on_main_style_changed: %d sub-graph(s) failed: %s",
-                len(failed), ", ".join(failed),
-            )
-
+            logger.warning("_on_main_style_changed: %d sub-graph(s) failed: %s",len(failed),", ".join(failed),)
     def update_cursor_position(self,x:float,y:float)->None:
         try:
             ctrl=getattr(self,"session_controller",None)
-            sb=getattr(ctrl,"status_bar",None) if ctrl is not None else None
+            sb=getattr(ctrl,"status_bar",None)if ctrl is not None else None
             if sb is not None:
                 sb.set_cursor_position(float(x),float(y))
         except Exception:
             logger.debug("update_cursor_position failed",exc_info=True)
-
     def clear_cursor_position(self)->None:
         try:
             ctrl=getattr(self,"session_controller",None)
-            sb=getattr(ctrl,"status_bar",None) if ctrl is not None else None
+            sb=getattr(ctrl,"status_bar",None)if ctrl is not None else None
             if sb is not None:
                 sb.clear_cursor_position()
         except Exception:
             logger.debug("clear_cursor_position failed",exc_info=True)
-
-
-    def show_tooltip(self, message, show_while_not_click=False, timeout=3000):
+    def show_tooltip(self,message,show_while_not_click=False,timeout=3000):
         if self.notification is None:
-            self.notification = NotificationWidget(parent=self)
-
+            self.notification=NotificationWidget(parent=self)
         self.notification.set_message(message)
-
-        note_size = self.notification.sizeHint()
-        pos = QPoint(self.width() - note_size.width(), self.height() - note_size.height())
-
+        note_size=self.notification.sizeHint()
+        pos=QPoint(self.width()-note_size.width(),self.height()-note_size.height())
         self.notification.move(pos)
-
         if show_while_not_click:
             self.notification.show()
         else:
             self.notification.show_with_animation(timeout=timeout)
-
-    # ------------------------------------------------------------------
-    # Undo/redo: обработчики сигналов от виджетов
-    # ------------------------------------------------------------------
-    def _on_inf_line_added(self, line):
+    def _on_inf_line_added(self,line):
         if self.undo_manager.is_applying:
             return
         from graphs.core.undo_commands import AddInfiniteLineCommand
-        target = None
-        for gv in (self.graph_main.graphView,
-                   self.graph_wave.graphView,
-                   self.graph_wave.graphView_loop):
+        target=None
+        for gv in (self.graph_main.graphView,self.graph_wave.graphView,self.graph_wave.graphView_loop):
             if gv is not None and line in gv.inf_lines:
-                target = gv
+                target=gv
                 break
         if target is None:
             return
-        self.undo_manager.push(AddInfiniteLineCommand(target, line))
-
+        self.undo_manager.push(AddInfiniteLineCommand(target,line))
     def _on_session_stopped(self):
-        """При остановке эксперимента переходим в REVIEW-режим."""
         self.inspector.setVisible(True)
-        # Скрыть секцию видимого окна точек: в REVIEW данные не растут.
-        if getattr(self, "select_controller", None) is not None:
+        if getattr(self,"select_controller",None) is not None:
             self.select_controller.set_live_mode(False)
-
-    def _on_analysis_item_removed(self, artifact_id: str) -> None:
+    def _on_analysis_item_removed(self,artifact_id:str)->None:
         self.analysis_controller.remove_artifact(artifact_id)
-
-    def _on_analysis_item_visibility_toggled(self, artifact_id: str, visible: bool) -> None:
-        self.analysis_controller.set_artifact_visibility(artifact_id, visible)
-
-    def _on_analysis_item_properties_requested(self, artifact_id: str) -> None:
-        # Открыть вкладку «Анализ» с параметрами артефакта
-        if hasattr(self, "inspector"):
-            self.inspector.curve_inspector.tabs.setCurrentWidget(
-                self.inspector.curve_inspector.tools_tab)
-
-    def _on_inf_line_removed(self, line):
+    def _on_analysis_item_visibility_toggled(self,artifact_id:str,visible:bool)->None:
+        self.analysis_controller.set_artifact_visibility(artifact_id,visible)
+    def _on_analysis_item_properties_requested(self,artifact_id:str)->None:
+        if hasattr(self,"inspector"):
+            self.inspector.curve_inspector.tabs.setCurrentWidget(self.inspector.curve_inspector.tools_tab)
+    def _on_inf_line_removed(self,line):
         if self.undo_manager.is_applying:
             return
         from graphs.core.undo_commands import RemoveInfiniteLineCommand
-        sender = self.sender()
+        sender=self.sender()
         if sender is None:
             return
-        self.undo_manager.push(RemoveInfiniteLineCommand(sender, line))
-
-    def _on_appearance_changed(self, widget, before_settings, after_settings):
+        self.undo_manager.push(RemoveInfiniteLineCommand(sender,line))
+    def _on_appearance_changed(self,widget,before_settings,after_settings):
         if self.undo_manager.is_applying:
             return
         from graphs.core.undo_commands import GraphAppearanceCommand
-        self.undo_manager.push(
-            GraphAppearanceCommand(widget, before_settings, after_settings)
-        )
-
-    # ------------------------------------------------------------------
-    # Фильтры
-    # ------------------------------------------------------------------
-    def filters_callback(self, filter_comand: FilterCommand):
-        is_apply = True
+        self.undo_manager.push(GraphAppearanceCommand(widget,before_settings,after_settings))
+    def filters_callback(self,filter_comand:FilterCommand):
+        is_apply=True
         if self.data_manager is not None:
             if not self.can(modify=True):
-                is_apply = False
-
+                is_apply=False
         if not is_apply:
-            self.show_tooltip(
-                QApplication.translate("GraphWindow", "Дождитесь окончания эксперимента"),
-                timeout=3000,
-            )
+            self.show_tooltip(QApplication.translate("GraphWindow","Дождитесь окончания эксперимента"),timeout=3000,)
             return
-
-        active_tab_index = self.tabWidget.currentIndex()
-        if active_tab_index == 0:
-            affected = self.graph_main.set_filters(filter_comand)
+        active_tab_index=self.tabWidget.currentIndex()
+        if active_tab_index==0:
+            affected=self.graph_main.set_filters(filter_comand)
             if affected and not self.undo_manager.is_applying:
-                self.undo_manager.push(ApplyFilterCommand(affected, filter_comand))
-        elif active_tab_index == 1:
+                self.undo_manager.push(ApplyFilterCommand(affected,filter_comand))
+        elif active_tab_index==1:
             self.graph_wave.set_filters(filter_comand)
-
-        self.show_tooltip(
-            QApplication.translate(
-                "GraphWindow",
-                "Фильтры применены к выделенным графикам. \n "
-                "Для сброса фильтров выделите графики и нажмите кнопку esc.",
-            ),
-            timeout=5000,
-        )
-
-    def update_graphics(self, new_data: dict, is_exp_stop=False):
-        '''is_exp_stop - флаг остановки эксперимента, передается, когда эксперимент завершается, принудительно переводит окно графиков в расщиренный режим просмотра'''
+        self.show_tooltip(QApplication.translate("GraphWindow","Фильтры применены к выделенным графикам.\nДля сброса фильтров выделите графики и нажмите кнопку esc.",),timeout=5000,)
+    def update_graphics(self,new_data:dict,is_exp_stop=False):
         if new_data:
             self.data_manager.add_measurement_data(new_data)
-
     def set_default(self):
         self.graph_main.set_default()
         self.graph_wave.set_default()
-
-    def closeEvent(self, event):
+    def closeEvent(self,event):
         self.graph_win_close_signal.emit(1)
-
-    def get_field_settings(self) -> FieldSettings:
-        """Возвращает настройки графика и осциллограмм для сохранения."""
-        fs = FieldSettings()
-        fs.graph_field = extract_plot_widget_settings(self.graph_main.graphView)
-        fs.oscilloscope_field = extract_plot_widget_settings(self.graph_wave.graphView)
-        fs.graph_field.is_second_axis_enabled = self.select_win.second_check_box.isChecked()
-
-        y1_mult = self.select_win.y1_group.multiple_check.isChecked()
-        y2_mult = self.select_win.y2_group.multiple_check.isChecked()
-        fs.graph_field.is_multiple_y1_enabled = y1_mult
-        fs.graph_field.is_multiple_y2_enabled = y2_mult
-        fs.graph_field.is_multiple_selection_enabled = y1_mult
-
-        inspector = getattr(self, "inspector", None)
+    def get_field_settings(self)->FieldSettings:
+        fs=FieldSettings()
+        fs.graph_field=extract_plot_widget_settings(self.graph_main.graphView)
+        fs.oscilloscope_field=extract_plot_widget_settings(self.graph_wave.graphView)
+        fs.graph_field.is_second_axis_enabled=self.select_win.second_check_box.isChecked()
+        y1_mult=self.select_win.y1_group.multiple_check.isChecked()
+        y2_mult=self.select_win.y2_group.multiple_check.isChecked()
+        fs.graph_field.is_multiple_y1_enabled=y1_mult
+        fs.graph_field.is_multiple_y2_enabled=y2_mult
+        fs.graph_field.is_multiple_selection_enabled=y1_mult
+        inspector=getattr(self,"inspector",None)
         if inspector is not None:
-            gs = getattr(inspector, "graph_settings", None)
+            gs=getattr(inspector,"graph_settings",None)
             if gs is not None:
-                fs.graph_field.edit_all_axes = bool(
-                    gs.edit_all_axes_check.isChecked()
-                )
+                fs.graph_field.edit_all_axes=bool(gs.edit_all_axes_check.isChecked())
         return fs
-
-    def apply_field_settings(self, settings: FieldSettings) -> None:
-        """Применяет настройки к UI."""
-        adapter = HDF5ToProjectAdapter()
-        adapter.apply_graph_settings(self.graph_main.graphView, settings)
+    def apply_field_settings(self,settings:FieldSettings)->None:
+        adapter=HDF5ToProjectAdapter()
+        adapter.apply_graph_settings(self.graph_main.graphView,settings)
         self.select_win.set_second_check_box(settings.graph_field.is_second_axis_enabled)
-
-        gf = settings.graph_field
-        y1_mult = getattr(
-            gf, 'is_multiple_y1_enabled', gf.is_multiple_selection_enabled
-        )
-        y2_mult = getattr(gf, 'is_multiple_y2_enabled', False)
+        gf=settings.graph_field
+        y1_mult=getattr(gf,'is_multiple_y1_enabled',gf.is_multiple_selection_enabled)
+        y2_mult=getattr(gf,'is_multiple_y2_enabled',False)
         self.select_win.set_multiple_mode_y1(y1_mult)
         self.select_win.set_multiple_mode_y2(y2_mult)
-
-        inspector = getattr(self, "inspector", None)
+        inspector=getattr(self,"inspector",None)
         if inspector is not None:
-            gs = getattr(inspector, "graph_settings", None)
+            gs=getattr(inspector,"graph_settings",None)
             if gs is not None:
-                gs.edit_all_axes_check.setChecked(
-                    bool(getattr(gf, "edit_all_axes", True))
-                )
+                gs.edit_all_axes_check.setChecked(bool(getattr(gf,"edit_all_axes",True)))
 
 class sessionController():
     def __init__(self, current_version=None):

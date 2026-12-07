@@ -12,101 +12,86 @@ logger = logging.getLogger(__name__)
 
 
 class DemoDataGenerator:
-	"""Детерминированный генератор демо-данных с небольшим шумом.
+    NUM_POINTS = 10000
+    TICK_SIZE = 100
+    DEVICES = ("Демо A", "Демо B", "Демо С")
+    CHANNELS = ("Канал 1", "Канал 2", "Канал 3")
+    NOISE_RELATIVE = 0.025
+    NOISE_SEED = 20240513
+    CORR_TARGETS = (0.25, 0.6, 0.9)
+    
+    SERIES = {
+        DEVICES[0]: {
+            CHANNELS[0]: ("sin", lambda t: np.sin(2.0 * np.pi * t / 10.0)),
+            CHANNELS[1]: ("cos", lambda t: 0.5 * np.cos(2.0 * np.pi * t / 5.0)),
+            CHANNELS[2]: ("saw", lambda t: ((t / 10.0) % 1.0) - 0.5),
+        },
+        DEVICES[1]: {
+            CHANNELS[0]: ("damped_sin", lambda t: np.exp(-0.05 * t) * np.sin(2.0 * np.pi * t / 4.0)),
+            CHANNELS[1]: ("parabola", lambda t: 0.001 * (t - 50.0) ** 2),
+            CHANNELS[2]: ("gaussian", lambda t: np.exp(-((t - 50.0) ** 2) / 200.0)),
+        },
+    }
 
-	Каждый канал каждого прибора — своя математическая функция со своим
-	именем параметра. Имена попадают в ключ ``device-channel-param``
-	внутри ``graphDataManager`` и потом превращаются в подписи на графике,
-	легенде и в дереве кривых (после применения алиасов).
+    @staticmethod
+    def _standardize(values):
+        arr = np.asarray(values, dtype=float)
+        arr = arr - np.mean(arr)
+        std = float(np.std(arr))
+        if std <= 0:
+            std = 1.0
+        return arr / std
 
-	К чистому сигналу добавляется гауссов шум, пропорциональный
-	peak-to-peak амплитуде канала. Это делает демо-данные похожими
-	на реальные измерения и позволяет наглядно показать работу фильтров
-	(медиана, скользящее среднее и т.д.). Шум детерминирован: seed
-	фиксирован, поэтому повторный запуск демо даёт те же данные.
-	"""
+    @staticmethod
+    def _lennard_jones(t, epsilon=1.0, sigma=1.0):
+        r = t / sigma
+        r = np.where(r < 0.1, 0.1, r)
+        return 4 * epsilon * ((1.0 / r) ** 12 - (1.0 / r) ** 6)
 
-	NUM_POINTS = 10000
-	TICK_SIZE = 100
-	DEVICES = ("Демо-прибор A", "Демо-прибор B")
-	CHANNELS = ("Канал 1", "Канал 2", "Канал 3")
+    @staticmethod
+    def _sigmoid(t, k=0.5, t0=50.0):
+        return 1.0 / (1.0 + np.exp(-k * (t - t0)))
 
-	# --- Параметры шума ---
-	# NOISE_RELATIVE — СКО шума как доля от peak-to-peak сигнала канала.
-	#   0.0 — отключить шум; 0.01–0.03 — «небольшой», как в ТЗ.
-	# NOISE_SEED — seed для воспроизводимости. None — шум разный при
-	#   каждом запуске.
-	NOISE_RELATIVE = 0.025
-	NOISE_SEED = 20240513
+    @staticmethod
+    def _exponential_decay(t, tau=20.0):
+        return np.exp(-t / tau)
 
-	# device -> channel -> (param_name, callable(t) -> ndarray)
-	SERIES = {
-		DEVICES[0]: {
-			CHANNELS[0]: ("sin",        lambda t: np.sin(2.0 * np.pi * t / 10.0)),
-			CHANNELS[1]: ("cos",        lambda t: 0.5 * np.cos(2.0 * np.pi * t / 5.0)),
-			CHANNELS[2]: ("saw",        lambda t: ((t / 10.0) % 1.0) - 0.5),
-		},
-		DEVICES[1]: {
-			CHANNELS[0]: ("damped_sin", lambda t: np.exp(-0.05 * t) * np.sin(2.0 * np.pi * t / 4.0)),
-			CHANNELS[1]: ("parabola",   lambda t: 0.001 * (t - 50.0) ** 2),
-			CHANNELS[2]: ("gaussian",   lambda t: np.exp(-((t - 50.0) ** 2) / 200.0)),
-		},
-	}
+    @staticmethod
+    def _brachistochrone(t, a=1.0):
+        theta = np.linspace(0, np.pi, len(t))
+        x = a * (theta - np.sin(theta))
+        y = a * (1 - np.cos(theta))
+        return y
 
-	@classmethod
-	def generate(cls):
-		"""Возвращает ``(t, series)``.
+    @classmethod
+    def generate(cls):
+        t = np.linspace(0.0, 100.0, cls.NUM_POINTS)
+        rng = np.random.default_rng(cls.NOISE_SEED)
+        series = {}
+        
+        for device, channels in cls.SERIES.items():
+            series[device] = {}
+            for channel, (param, func) in channels.items():
+                y_clean = np.asarray(func(t), dtype=float)
+                ptp = float(np.ptp(y_clean))
+                if ptp <= 0:
+                    ptp = 1.0
+                sigma = cls.NOISE_RELATIVE * ptp
+                noise = rng.normal(0.0, sigma, size=y_clean.shape)
+                series[device][channel] = (param, y_clean + noise)
+        
+        return t, series
 
-		``series[device][channel] = (param_name, y_array)`` — та же форма,
-		что и в ``cls.SERIES``, только вместо лямбд уже посчитанные
-		массивы с наложенным шумом.
-
-		Шум:
-		  * гауссов, аддитивный, независимый для каждой точки;
-		  * СКО = ``NOISE_RELATIVE * ptp``, где ``ptp`` — peak-to-peak
-			чистого сигнала канала. Так «небольшой» шум остаётся
-			небольшим и на слабых (cos, saw), и на сильных
-			(parabola) каналах;
-		  * генерируется из ``np.random.default_rng(cls.NOISE_SEED)``,
-			поэтому при одном и том же seed данные стабильны.
-
-		Для каналов с затухающей амплитудой (damped_sin) шум у хвоста
-		относительно сигнала больше — это физически ожидаемо и как раз
-		демонстрирует пользу фильтров.
-		"""
-		t = np.linspace(0.0, 100.0, cls.NUM_POINTS)
-		rng = np.random.default_rng(cls.NOISE_SEED)
-		series = {}
-		for device, channels in cls.SERIES.items():
-			series[device] = {}
-			for channel, (param, func) in channels.items():
-				y_clean = np.asarray(func(t), dtype=float)
-				ptp = float(np.ptp(y_clean))
-				if ptp <= 0:
-					ptp = 1.0
-				sigma = cls.NOISE_RELATIVE * ptp
-				noise = rng.normal(0.0, sigma, size=y_clean.shape)
-				series[device][channel] = (param, y_clean + noise)
-		return t, series
-
-	@classmethod
-	def make_batch(cls, t_slice, series_slice):
-		"""Формат, ожидаемый ``graphDataManager.add_measurement_data``:
-
-		``{device: {channel: {param_name: [y_list, t_list]}}}``
-
-		Имя параметра берётся из ``series_slice`` — ``sin``, ``cos``, …
-		Массивы ``y`` здесь уже содержат шум (он был добавлен в
-		``generate()`` один раз), повторно шум не накладывается.
-		"""
-		batch = {}
-		for device, channels in series_slice.items():
-			batch[device] = {}
-			for channel, (param, y) in channels.items():
-				batch[device][channel] = {
-					param: [list(y), list(t_slice)],
-				}
-		return batch
+    @classmethod
+    def make_batch(cls, t_slice, series_slice):
+        batch = {}
+        for device, channels in series_slice.items():
+            batch[device] = {}
+            for channel, (param, y) in channels.items():
+                batch[device][channel] = {
+                    param: [list(y), list(t_slice)],
+                }
+        return batch
 
 def auto_select_all_channels(session_controller,session_id):
 	session=session_controller.graph_sessions.get(session_id)

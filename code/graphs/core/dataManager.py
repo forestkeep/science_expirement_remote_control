@@ -248,15 +248,12 @@ class graphDataManager(QObject):
         """Возвращает список оригинальных имен параметров"""
         return list(self.__sessions_data['osc'].data.keys()) + list(self.__sessions_data['main'].data.keys())
 
-    def get_all_parameters_with_aliases(self) -> Dict[str, list[str]]:
-        """Возвращает все параметры с применением псевдонимов"""
-        osc_params = [self.alias_manager.get_alias(name) for name in self.__sessions_data['osc'].data.keys()]
-        main_params = [self.alias_manager.get_alias(name) for name in self.__sessions_data['main'].data.keys()]
-
-        return {
-            "main": main_params,
-            "osc": osc_params
-        }
+    def get_all_parameters_with_aliases(self)->Dict[str,list[str]]:
+        osc_data = self.__sessions_data.get('osc')
+        main_data = self.__sessions_data.get('main')
+        osc_params = [self.alias_manager.get_alias(name) for name in (osc_data.data.keys() if osc_data is not None else [])]
+        main_params = [self.alias_manager.get_alias(name) for name in (main_data.data.keys() if main_data is not None else [])]
+        return {"main": main_params, "osc": osc_params}
 
     def start_new_session(self, session_id: str, use_timestamps: bool = False, is_experiment_running: bool = False, new_data=None, type_data: str = None):
         """Стартовать новую сессию и инвалидировать кэш связей."""
