@@ -20,6 +20,7 @@ from Devices.concrete.sr830_class import sr830Class
 from Devices.concrete.ATF20B import ATF20B
 from Devices.concrete.matrixWps300s import matrixWps300s
 from Devices.concrete.pig_in_a_poke_device import pigInAPoke
+from Devices.concrete.magnitopolarimeter_tme import magnitopolarimeterTME
 from Devices.concrete.power_supply_class_test_json import power_supply
 from Devices.concrete.TCN06 import pidControllerTCN06
 from Devices.local.tcn06_local import PIDRegulatorGUI
@@ -37,6 +38,7 @@ dict_device_class = {
                     #"ATF20B" : ATF20B,
                     "WPS300s" : matrixWps300s,
                     "pig_in_a_poke": pigInAPoke,
+                    "Magnitopolarimeter_TME": magnitopolarimeterTME,
                     "TCN06": pidControllerTCN06
                     }
 JSON_dict_device_class = {

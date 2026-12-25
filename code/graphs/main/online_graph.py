@@ -142,7 +142,7 @@ class GraphWindow(QMainWindow):
         self.main_lay = QVBoxLayout(self.mainWidget)
         self.main_lay.setContentsMargins(4, 4, 4, 4)
         self.main_lay.setSpacing(4)
-        self.setWindowIcon(QIcon('picture/graph.png'))
+        self.setWindowIcon(QIcon('resources/picture/graph.png'))
         self.setCentralWidget(self.mainWidget)
 
         self.session_selector = session_selector

@@ -24,7 +24,7 @@ PyInstaller.__main__.run([
     '--hidden-import=pyvisa_py',
     #'--add-data=picture/*:picture', 
     '--exclude-module=PyQt6', 
-    '--icon=picture/picture/cat.ico',
+    '--icon=resources/picture/picture/cat.ico',
     '--clean',
     '--noconfirm'
 ])

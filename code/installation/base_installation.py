@@ -14,6 +14,8 @@ import threading
 import time
 import webbrowser
 import os
+import sys
+from pathlib import Path
 from datetime import datetime
 
 from PyQt5 import QtGui, QtWidgets
@@ -293,13 +295,26 @@ class baseInstallation:
             return False
 
     def show_instruction(self):
-        base_path = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        html_path = os.path.join(base_path, "instruction.html")
+        if getattr(sys, 'frozen', False):
+            # В собранном виде ищем рядом с .exe (папка Installation Controller)
+            # или внутри _internal (sys._MEIPASS), если файл упакован через --add-data
+            exe_dir = os.path.dirname(sys.executable)
+            internal_dir = getattr(sys, '_MEIPASS', exe_dir)
+            
+            html_path = os.path.join(exe_dir, "instruction.html")
+            if not os.path.exists(html_path):
+                html_path = os.path.join(internal_dir, "instruction.html")
+        else:
+            # При обычном запуске из исходников (корень проекта)
+            base_path = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            html_path = os.path.join(base_path, "instruction.html")
 
         if not os.path.exists(html_path):
             logger.warning(f"Файл инструкции {html_path} не найден")
             return
-        webbrowser.open(f"file:///{html_path}")
+
+        # Path(...).as_uri() корректно формирует file:///C:/... с пробелами и кириллицей
+        webbrowser.open(Path(html_path).resolve().as_uri())
 
     def show_about_autors(self):
         text = QApplication.translate('base_install',"""

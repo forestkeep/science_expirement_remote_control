@@ -900,7 +900,7 @@ class basePowerSupply(base_device):
     def _get_setting_current(self, ch_num) -> float:
         """возвращает значение установленного тока канала"""
         self.select_channel(ch_num)
-        self.client.write( self.ask_volt_cmd )
+        self.client.write( self.ask_cur_cmd )
         time.sleep(0.2)
         try:
             response = self.client.readline().decode().strip()

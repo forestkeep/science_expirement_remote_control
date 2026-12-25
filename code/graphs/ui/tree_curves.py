@@ -47,18 +47,13 @@ class AnalysisTreeItem(QTreeWidgetItem):
 
 
 class CurveTreeItem(QTreeWidgetItem):
-    STAT_ORDER = ("count", "mean", "median", "mode", "std", "var", "min", "max", "range", "cv", "skew", "kurtosis", "q25", "q50", "q75", "iqr", "sum", "n_zeros", "n_positive", "n_negative", "missing_ratio")
-
     def __init__(self, curve_data_obj=None, parent=None, name=None):
         super().__init__(parent)
         self.curve_data_obj = curve_data_obj
         self.parameters = {
-            "min_x": None, "max_x": None, "min_y": None, "max_y": None,
-            "name": name, "tip": None, "id": None, "count": None, "mean": None,
-            "median": None, "mode": None, "std": None, "var": None, "min": None,
-            "max": None, "range": None, "cv": None, "skew": None, "kurtosis": None,
-            "q25": None, "q50": None, "q75": None, "iqr": None, "sum": None,
-            "n_zeros": None, "n_positive": None, "n_negative": None, "missing_ratio": None
+            "min_x": None, "max_x": None,
+            "min_y": None, "max_y": None,
+            "name": name, "tip": None, "id": None,
         }
         self.col_font = QFont()
         self.col_font.setPointSize(15)
@@ -82,19 +77,6 @@ class CurveTreeItem(QTreeWidgetItem):
         text = QApplication.translate("GraphWindow", "Область значений: ({min_y}, {max_y})")
         text = text.format(min_y=self.parameters["min_y"], max_y=self.parameters["max_y"])
         self.addChild(QTreeWidgetItem([text]))
-        self._add_statistics_block()
-
-    def _add_statistics_block(self):
-        stats_item = self.findChild(QApplication.translate("GraphWindow", "Статистические данные"))
-        font = QFont("Arial", 10, QFont.Bold)
-        if stats_item is None:
-            stats_item = QTreeWidgetItem(self, [QApplication.translate("GraphWindow", "Статистические данные")])
-            stats_item.setFont(0, font)
-            stats_item.setExpanded(True)
-        for key in self.STAT_ORDER:
-            value = self.parameters.get(key, None)
-            text = f"{key}: {value}"
-            stats_item.addChild(QTreeWidgetItem([text]))
 
     def add_new_block(self, block_name, data):
         block_item = self.findChild(block_name)
@@ -152,7 +134,8 @@ class CurveTreeItem(QTreeWidgetItem):
         for parameter_name, new_value in dict_parameters.items():
             if parameter_name in self.parameters:
                 if isinstance(new_value, (int, float)) and not isinstance(new_value, bool):
-                    val = np.format_float_scientific(new_value, precision=5, unique=True)
+                    from graphs.utils.parsing import format_number
+                    val = format_number(new_value)
                 else:
                     val = new_value
                 self.parameters[parameter_name] = val
@@ -212,12 +195,6 @@ class CurveTreeItem(QTreeWidgetItem):
         text_range = QApplication.translate("GraphWindow", "Область значений: ({min_y}, {max_y})")
         text_range = text_range.format(min_y=self.parameters["min_y"], max_y=self.parameters["max_y"])
         self.child(3).setText(0, text_range)
-        stats_item = self.findChild(QApplication.translate("GraphWindow", "Статистические данные"))
-        if stats_item:
-            for idx, key in enumerate(self.STAT_ORDER):
-                if idx < stats_item.childCount():
-                    val = self.parameters.get(key, None)
-                    stats_item.child(idx).setText(0, f"{key}: {val}")
 
     def findChild(self, title):
         for i in range(self.childCount()):
@@ -327,7 +304,7 @@ class treeWin(QWidget):
         self.buf_new_curve_name = None
 
         self.visibility_button = QPushButton()
-        self.visibility_button.setIcon(QIcon("picture/open_eye_light.png"))
+        self.visibility_button.setIcon(QIcon("resources/picture/open_eye_light.png"))
         self.visibility_button.setCheckable(True)
         self.visibility_button.setChecked(True)
         self.visibility_button.setToolTip(
@@ -439,12 +416,12 @@ class treeWin(QWidget):
         наоборот.
         """
         if self.visibility_button.isChecked():
-            self.visibility_button.setIcon(QIcon("picture/open_eye_light.png"))
+            self.visibility_button.setIcon(QIcon("resources/picture/open_eye_light.png"))
             self.visibility_button.setToolTip(
                 QApplication.translate("GraphWindow", "Показать все кривые")
             )
         else:
-            self.visibility_button.setIcon(QIcon("picture/close_eye_light.png"))
+            self.visibility_button.setIcon(QIcon("resources/picture/close_eye_light.png"))
             self.visibility_button.setToolTip(
                 QApplication.translate("GraphWindow", "Показать только активные кривые")
             )

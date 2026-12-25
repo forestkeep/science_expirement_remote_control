@@ -13,6 +13,7 @@ from graphs.core.undo_commands import (
     EditPointCommand,
     ReorderFiltersCommand,
 )
+from graphs.utils.parsing import format_number
 import numpy as np
 from graphs.helpers.ui import HelperTab
 from graphs.core.curve_data import LineStyle
@@ -790,23 +791,19 @@ class DataTab(QWidget):
         self.session = session
         self.curves = []
         self._suppress_item_changed = False
+        self._subscribed_curves = []
         self.setup_ui()
-
-        # синхронизация таблицы точек с undo/redo и любым изменением кривой
         session.undo_manager.state_changed.connect(self._populate_points)
 
     def setup_ui(self):
         layout = QVBoxLayout(self)
-
         self.name_edit = QLineEdit()
         self.name_edit.editingFinished.connect(self.rename_curve)
         layout.addWidget(QLabel("Название:"))
         layout.addWidget(self.name_edit)
-
         self.info_label = QLabel()
         self.info_label.setWordWrap(True)
         layout.addWidget(self.info_label)
-
         layout.addWidget(QLabel("Статистика:"))
         self.stats_table = QTableWidget()
         self.stats_table.setColumnCount(2)
@@ -814,7 +811,6 @@ class DataTab(QWidget):
         self.stats_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.stats_table.setEditTriggers(QTableWidget.NoEditTriggers)
         layout.addWidget(self.stats_table)
-
         layout.addWidget(QLabel("Точки (двойной клик — редактирование):"))
         self.points_table = QTableWidget()
         self.points_table.setColumnCount(2)
@@ -822,7 +818,6 @@ class DataTab(QWidget):
         self.points_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.points_table.itemChanged.connect(self._on_point_item_changed)
         layout.addWidget(self.points_table)
-
         btn_layout = QHBoxLayout()
         self.show_all_btn = QPushButton("Показать все")
         self.show_all_btn.clicked.connect(lambda: self._populate_points(limit=None))
@@ -831,45 +826,85 @@ class DataTab(QWidget):
         btn_layout.addWidget(self.export_btn)
         layout.addLayout(btn_layout)
 
-    # ------------------------------------------------------------------
+    def _unsubscribe_from_curves(self):
+        for curve in self._subscribed_curves:
+            try:
+                curve.store.off_data_changed(self._on_curve_data_changed)
+            except (AttributeError, RuntimeError, ValueError):
+                pass
+        self._subscribed_curves = []
+
+    def _subscribe_to_curves(self):
+        for curve in self.curves:
+            try:
+                curve.store.on_data_changed(self._on_curve_data_changed)
+                self._subscribed_curves.append(curve)
+            except (AttributeError, RuntimeError):
+                pass
+
+    def _on_curve_data_changed(self):
+        self._refresh_info()
+        self._refresh_statistics()
+        self._populate_points()
+
+    def _refresh_info(self):
+        if len(self.curves) != 1:
+            return
+        curve = self.curves[0]
+        try:
+            curve.ensure_stats_fresh()
+        except Exception:
+            logger.exception("DataTab: ensure_stats_fresh failed")
+        rel = curve.rel_data
+        stats = curve.tree_item.parameters
+        total_raw = len(curve.raw_data_x)
+        total_filtered = len(curve.filtered_x_data)
+        lines = [
+            f"X: {rel.x_current_name}",
+            f"Y: {rel.y_current_name}",
+            f"Тип: {stats.get('tip', 'linear')}",
+            f"ID: {stats.get('id', '')}",
+            f"Точек всего: {total_raw}",
+            f"Точек после фильтров: {total_filtered}",
+        ]
+        self.info_label.setText("\n".join(lines))
+
+    def _refresh_statistics(self):
+        if len(self.curves) != 1:
+            return
+        curve = self.curves[0]
+        try:
+            curve.ensure_stats_fresh()
+        except Exception:
+            logger.exception("DataTab: ensure_stats_fresh failed")
+        stats = curve.tree_item.parameters
+        self.stats_table.setRowCount(len(stats))
+        for i, (k, v) in enumerate(stats.items()):
+            self.stats_table.setItem(i, 0, QTableWidgetItem(str(k)))
+            self.stats_table.setItem(i, 1, QTableWidgetItem(format_number(v)))
+
     def set_curves(self, curves):
-        # Форсируем актуальность статистики перед чтением
+        self._unsubscribe_from_curves()
         for c in curves:
             try:
                 c.ensure_stats_fresh()
             except Exception:
                 logger.exception("DataTab: ensure_stats_fresh failed")
-
         self.curves = curves
+        self._subscribe_to_curves()
         if not curves:
             self.name_edit.clear()
             self.info_label.clear()
             self.stats_table.setRowCount(0)
             self.points_table.setRowCount(0)
             return
-
         if len(curves) == 1:
             curve = curves[0]
             self.name_edit.setEnabled(True)
             self.name_edit.setText(curve.curve_name)
-            rel = curve.rel_data
-            stats = curve.tree_item.parameters
-            lines = [
-                f"X: {rel.x_current_name}",
-                f"Y: {rel.y_current_name}",
-                f"Тип: {stats.get('tip', 'linear')}",
-                f"ID: {stats.get('id', '')}",
-                f"Точек: {len(curve.raw_data_x)}",
-            ]
-            self.info_label.setText("\n".join(lines))
-
-            self.stats_table.setRowCount(len(stats))
-            for i, (k, v) in enumerate(stats.items()):
-                self.stats_table.setItem(i, 0, QTableWidgetItem(str(k)))
-                self.stats_table.setItem(i, 1, QTableWidgetItem(str(v)))
-
+            self._refresh_info()
+            self._refresh_statistics()
             self._populate_points()
-
         else:
             self.name_edit.setEnabled(False)
             self.name_edit.clear()
@@ -887,7 +922,6 @@ class DataTab(QWidget):
                 self.stats_table.setItem(i, 3, QTableWidgetItem(str(max_y) if max_y is not None else "-"))
             self.points_table.setRowCount(0)
 
-    # ------------------------------------------------------------------
     def _populate_points(self, limit=POINTS_LIMIT):
         self._suppress_item_changed = True
         try:
@@ -895,60 +929,58 @@ class DataTab(QWidget):
                 self.points_table.setRowCount(0)
                 return
             curve = self.curves[0]
-            x = curve.store.raw_data_x
-            y = curve.store.raw_data_y
+            x = curve.store.filtered_x_data
+            y = curve.store.filtered_y_data
             total = len(x)
             n = total if limit is None else min(int(limit), total)
-
             self.points_table.setRowCount(n)
             for i in range(n):
-                self.points_table.setItem(i, 0, QTableWidgetItem(f"{float(x[i]):.6g}"))
-                self.points_table.setItem(i, 1, QTableWidgetItem(f"{float(y[i]):.6g}"))
+                self.points_table.setItem(i, 0, QTableWidgetItem(format_number(float(x[i]))))
+                self.points_table.setItem(i, 1, QTableWidgetItem(format_number(float(y[i]))))
         finally:
             self._suppress_item_changed = False
 
-    # ------------------------------------------------------------------
     def _on_point_item_changed(self, item):
         if self._suppress_item_changed or len(self.curves) != 1:
             return
         curve = self.curves[0]
         row = item.row()
         col = item.column()
-
-        if row >= len(curve.store.raw_data_x):
+        filtered_x = curve.store.filtered_x_data
+        if row >= len(filtered_x):
             self._populate_points()
             return
-
         try:
             new_val = float(str(item.text()).replace(",", ".").strip())
         except ValueError:
             self._populate_points()
             _status(self.session, "Некорректное значение точки — откат", 3000)
             return
-
-        old_x = float(curve.store.raw_data_x[row])
-        old_y = float(curve.store.raw_data_y[row])
+        try:
+            filtered_value = float(filtered_x[row])
+        except (TypeError, ValueError, IndexError):
+            self._populate_points()
+            return
+        raw_indices = np.where(curve.store.raw_data_x == filtered_value)[0]
+        if len(raw_indices) == 0:
+            self._populate_points()
+            _status(self.session, "Не удалось найти исходную точку — откат", 3000)
+            return
+        raw_idx = int(raw_indices[0])
+        old_x = float(curve.store.raw_data_x[raw_idx])
+        old_y = float(curve.store.raw_data_y[raw_idx])
         new_x = new_val if col == 0 else old_x
         new_y = new_val if col == 1 else old_y
-
         if new_x == old_x and new_y == old_y:
             return
-
-        # Форсируем актуальность filtered, чтобы следующее чтение таблицы
-        # и статистики увидело свежие данные (важно для «медленного пути» —
-        # пересборки фильтров с дебаунсом 200 мс).
         try:
             curve.ensure_stats_fresh()
         except Exception:
             logger.exception("DataTab: ensure_stats_fresh before edit failed")
-
-        cmd = EditPointCommand(curve, row, old_x, old_y, new_x, new_y)
+        cmd = EditPointCommand(curve, raw_idx, old_x, old_y, new_x, new_y)
         self.session.undo_manager.push(cmd, execute=True)
-        # Перерисовка произойдёт автоматически по state_changed undo_manager;
-        # второй ручной вызов _populate_points убран.
-        _status(self.session, f"Изменена точка #{row}", 2000)
+        _status(self.session, f"Изменена точка #{raw_idx}", 2000)
 
-    # ------------------------------------------------------------------
     def rename_curve(self):
         if len(self.curves) != 1:
             return

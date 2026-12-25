@@ -22,6 +22,37 @@ def parse_int_or_none(value: Any) -> Optional[int]:
         return None
 
 
+def format_number(value: Any, precision: int = 6) -> str:
+    if value is None:
+        return "—"
+    if isinstance(value, bool):
+        return "да" if value else "нет"
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
+    try:
+        import numpy as np
+        if isinstance(value, np.bool_):
+            return "да" if bool(value) else "нет"
+        if isinstance(value, np.integer):
+            return str(int(value))
+        if isinstance(value, np.floating):
+            value = float(value)
+    except ImportError:
+        pass
+    try:
+        fv = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    if fv != fv:
+        return "—"
+    if fv == 0:
+        return "0"
+    abs_v = abs(fv)
+    if 1e-3 <= abs_v < 1e5:
+        return f"{fv:.{precision}g}"
+    return f"{fv:.{max(3, precision - 2)}e}"
+
+
 def to_best_number(value: Any) -> Any:
     """int → float → bool → str."""
     try:

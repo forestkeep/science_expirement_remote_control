@@ -21,45 +21,30 @@ from service_scripts.convert_instruction import convert_docx_to_html
 #     они могут подтягиваться зависимостями (pyvisa, h5py, qdarktheme и др.).
 # =====================================================================
 EXCLUDED_MODULES = [
-    # --- PyQt5: неиспользуемые подмодули ---------------------------------
+    # --- Другие GUI-библиотеки (экономия сотен МБ) -----------------------
+    'PyQt6',
+    'PySide2',
+    'PySide6',
+    'tkinter',
+
+    # --- Тяжёлые подмодули PyQt5 (только самые жирные, если не нужны) ----
     'PyQt5.QtWebEngine',
     'PyQt5.QtWebEngineCore',
     'PyQt5.QtWebEngineWidgets',
     'PyQt5.QtWebKit',
     'PyQt5.QtWebKitWidgets',
+    'PyQt5.QtMultimedia',
+    'PyQt5.QtMultimediaWidgets',
     'PyQt5.QtQuick',
     'PyQt5.QtQml',
     'PyQt5.QtQuickWidgets',
-    'PyQt5.QtMultimedia',
-    'PyQt5.QtMultimediaWidgets',
-    'PyQt5.QtSql',
-    'PyQt5.QtTest',
-    'PyQt5.QtDesigner',
-    'PyQt5.QtHelp',
-    'PyQt5.QtLocation',
-    'PyQt5.QtNfc',
-    'PyQt5.QtPositioning',
-    'PyQt5.QtSensors',
-    'PyQt5.QtSerialPort',
-    'PyQt5.QtWebSockets',
-    'PyQt5.QtWebChannel',
-    'PyQt5.QtXmlPatterns',
-    'PyQt5.QtBluetooth',
-    'PyQt5.QtDBus',
-    'PyQt5.QtPrintSupport',
-    'PyQt5.QtOpenGL',
-    'PyQt5.QtXml',
-    'PyQt5.uic',
+    'PyQt5.Qt3DCore',
+    'PyQt5.Qt3DRender',
+    'PyQt5.Qt3DInput',
+    'PyQt5.Qt3DLogic',
+    'PyQt5.Qt3DExtras',
 
-    # --- Другие GUI-библиотеки -------------------------------------------
-    'PyQt6',
-    'PySide2',
-    'PySide6',
-
-    # --- Тяжёлые научные / data-пакеты, не нужные в рантайме -------------
-    'matplotlib',
-    #'scipy',
-    #'pandas',
+    # --- Тяжёлые научные / Jupyter-пакеты (если не используются в коде) ---
     'IPython',
     'jupyter',
     'notebook',
@@ -67,63 +52,23 @@ EXCLUDED_MODULES = [
     'nbconvert',
     'zmq',
     'tornado',
-    'jinja2',
-    'pygments',
     'sphinx',
     'docutils',
     'babel',
-    'pytz',
-    'dateutil',
 
-    # --- pyserial: только Windows-ветка нужна ----------------------------
-    'serial.tools.list_ports_linux',
-    'serial.tools.list_ports_posix',
-    'serial.tools.list_ports_osx',
-
-    # --- pymodbus: клиент используется, сервер — нет --------------------
-    'pymodbus.server',
-    'pymodbus.repl',
-    'pymodbus.simulator',
-    'pymodbus.datastore',
-
-    # --- h5py: тесты не нужны -------------------------------------------
+    # --- Тесты -----------------------------------------------------------
+    'pytest',
     'h5py.tests',
     'h5py._hl.tests',
 
-    # --- multiprocessing: на Windows используется spawn ------------------
-    'multiprocessing.popen_fork',
-    'multiprocessing.popen_forkserver',
-    'multiprocessing.popen_spawn_posix',
-    'multiprocessing.dummy',
-    'multiprocessing.managers',
-    'multiprocessing.pool',
-
-    # --- Тесты и отладка -------------------------------------------------
-    'unittest',
-    'doctest',
-    'pydoc',
-    'test',
-    'pytest',
-    'mammoth',
-    'profilehooks',
-
-    # --- Сборка / установка ---------------------------------------------
-    'setuptools',
-    'pkg_resources',
+    # --- Сборка и IDE (не нужны в готовом приложении) --------------------
     'pip',
     'wheel',
-    'distutils',
-    'lib2to3',
-    'idlelib',
     'ensurepip',
     'venv',
+    'idlelib',
 
-    # --- Стандартная библиотека, обычно не нужная в GUI ------------------
-    'sqlite3',
-    'bz2',
-    'lzma',
-    'gzip',
-    'tarfile',
+    # --- Сугубо Unix/Linux/macOS модули (на Windows не существуют) -------
     'curses',
     'readline',
     'fcntl',
@@ -137,32 +82,18 @@ EXCLUDED_MODULES = [
     'nis',
     'syslog',
     'posix',
-
-    # --- Прочее ----------------------------------------------------------
-    'tkinter',
-    'OpenGL',
-    'pydantic',
-    "uvicorn",
-    "string",
-
-    # раскомментировать только после проверки --------------
-    # 'asyncio',
-    # 'concurrent',
-    # 'selectors',
-    # 'email',
-    # 'http',
-    # 'urllib',
-    # 'xml',
-    # 'html',
-    # 'ftplib',
-    # 'telnetlib',
-    # 'smtplib',
-    # 'poplib',
-    # 'imaplib',
-    # 'nntplib',
-    # 'uuid',
 ]
 
+REGISTERED_MODELS = [
+    "publication.model.figure_model",
+    "publication.presets.journal_preset",
+    "publication.presets.style_profile",
+    "graphs.analysis.presets",
+    "Devices.device_spec",
+    "installation.installation_spec",
+    "saving_data.buffer_data",
+    "common.color_picker",
+]
 
 def build_python_app():
     """Сборка exe через PyInstaller с исключением ненужных модулей."""
@@ -172,13 +103,12 @@ def build_python_app():
         '--hidden-import=pyvisa_py',
         '--hidden-import=multiprocessing',
         '--hidden-import=h5py._npystrings',
-        '--icon=picture/picture/cat.ico',
+        '--icon=resources/picture/picture/cat.ico',
         '--clean',
         '--noconfirm',
-        # '--add-data="service_scripts;service_scripts"',
-        # '--add-data="picture;picture"',
     ]
     args += [f'--exclude-module={mod}' for mod in EXCLUDED_MODULES]
+    args += [f'--hidden-import={mod}' for mod in REGISTERED_MODELS]
 
     PyInstaller.__main__.run(args)
 

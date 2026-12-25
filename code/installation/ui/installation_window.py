@@ -73,7 +73,7 @@ class device_page(QtWidgets.QWidget):
         #self.name_device.setStyleSheet("background-color: rgb(20, 20, 20);")
 
         icon = QtGui.QIcon()
-        icon.addPixmap(QtGui.QPixmap("picture/close.png"),
+        icon.addPixmap(QtGui.QPixmap("resources/picture/close.png"),
                        QtGui.QIcon.Normal, QtGui.QIcon.On)
         
         self.del_button = QtWidgets.QToolButton()
@@ -281,7 +281,7 @@ class Ui_Installation(QtWidgets.QMainWindow):
 
     def setupUi(self, base_window, installation_class, class_of_devices, exp_diagram, exp_call_stack):
         base_window.setObjectName("Installation")
-        self.setWindowIcon(QIcon('picture/key.png'))
+        self.setWindowIcon(QIcon('resources/picture/key.png'))
         self.setStyleSheet("QToolTip { color: #ffffff; background-color: #2a82da; border: 1px solid white; }")
         self.central_widget = QtWidgets.QWidget(base_window)
         self.setCentralWidget(self.central_widget)
@@ -366,9 +366,9 @@ class Ui_Installation(QtWidgets.QMainWindow):
         icon = QtGui.QIcon()
 
         if os.environ.get("APP_THEME", "dark") == "dark":
-            pic = "picture/clean_light.png"
+            pic = "resources/picture/clean_light.png"
         else:
-            pic = "picture/clean_dark.png"
+            pic = "resources/picture/clean_dark.png"
 
         icon.addPixmap(QtGui.QPixmap( pic ), QtGui.QIcon.Normal, QtGui.QIcon.On)
         self.clear_log_button.setIcon(icon)

@@ -126,8 +126,8 @@ class linearData:
     @property
     def higlighted_flag(self): return self.presenter.higlighted_flag
 
-    def add_to_graph(self,graph_field,legend_field,number_axis):
-        self.presenter.add_to_graph(graph_field,legend_field,number_axis)
+    def add_to_graph(self, graph_field, legend_field, number_axis):
+        self.presenter.add_to_graph(graph_field, legend_field, number_axis)
         if self.tree_item is not None:
             self.tree_item.refresh_visuals()
 
@@ -203,28 +203,37 @@ class linearData:
     def set_filter(self, fc: FilterCommand):
         message = self.store.set_filter(fc)
         self._append_history_entry(fc, message)
+        self.recalc_stats_param()
 
     def delete_filter(self, fc: FilterCommand):
         self.store.delete_filter(fc)
         self._rebuild_history_block()
+        self.recalc_stats_param()
 
     def set_filter_enabled(self, fc: FilterCommand, enabled: bool) -> None:
         self.store.set_filter_enabled(fc, enabled)
+        self.recalc_stats_param()
 
     def update_filter_params(self, fc: FilterCommand, new_params: dict) -> None:
         self.store.update_filter_params(fc, new_params)
+        self.recalc_stats_param()
 
     def move_filter(self, fc: FilterCommand, new_index: int) -> None:
         self.store.move_filter(fc, new_index)
         self._rebuild_history_block()
+        self.recalc_stats_param()
 
     def clear_filters(self):
         self.store.clear_filters()
         if self.tree_item is not None:
             self.tree_item.clear_history_block()
+        self.recalc_stats_param()
 
     def data_reset(self) -> bool:
-        return self.store.data_reset()
+        result = self.store.data_reset()
+        if result:
+            self.recalc_stats_param()
+        return result
 
     def stop_session(self):
         self.store.stop_session()
@@ -232,26 +241,36 @@ class linearData:
 
     def recalc_stats_param(self):
         if len(self.store.filtered_y_data) == 0:
+            if self.tree_item is not None:
+                params = {
+                    "min_x": None, "max_x": None,
+                    "name": self.store.curve_name, "tip": "linear",
+                    "min_y": None, "max_y": None,
+                }
+                self.tree_item.update_parameters(params)
             return
-        y_series = pd.Series(self.store.filtered_y_data)
-        stats = StatisticsCalculator._compute_column_statistics(y_series, list(STATISTICS_DESCRIPTIONS.keys()))
-        params = {
-            "min_x": np.nanmin(self.store.filtered_x_data) if len(self.store.filtered_x_data) else None,
-            "max_x": np.nanmax(self.store.filtered_x_data) if len(self.store.filtered_x_data) else None,
-            "name": self.store.curve_name,
-            "tip": "linear",
-        }
-        params.update(stats)
-        params["min_y"] = stats["min"]
-        params["max_y"] = stats["max"]
-        if self.tree_item is not None:
-            self.tree_item.update_parameters(params)
+        try:
+            y_series = pd.Series(self.store.filtered_y_data)
+            stats = StatisticsCalculator._compute_column_statistics(y_series, list(STATISTICS_DESCRIPTIONS.keys()))
+            params = {
+                "min_x": np.nanmin(self.store.filtered_x_data) if len(self.store.filtered_x_data) else None,
+                "max_x": np.nanmax(self.store.filtered_x_data) if len(self.store.filtered_x_data) else None,
+                "name": self.store.curve_name,
+                "tip": "linear",
+            }
+            params.update(stats)
+            params["min_y"] = stats["min"]
+            params["max_y"] = stats["max"]
+            if self.tree_item is not None:
+                self.tree_item.update_parameters(params)
+        except Exception as e:
+            logger.error(f"Failed to recalculate stats for {self.store.curve_name}: {e}")
 
     def _on_store_changed(self) -> None:
         if self._detached:
             return
         self._stats_dirty = True
-        QtCore.QTimer.singleShot(250, self._recalc_stats_if_dirty)
+        QtCore.QTimer.singleShot(50, self._recalc_stats_if_dirty)
 
     def _recalc_stats_if_dirty(self) -> None:
         if self._detached or not self._stats_dirty:
@@ -264,11 +283,10 @@ class linearData:
     def ensure_stats_fresh(self) -> None:
         if self.store._rebuild_scheduled:
             self.store._do_rebuild_filtered()
-        if self._detached or not self._stats_dirty:
+        if self._detached:
             return
-        try:
+        if self._stats_dirty:
             self.recalc_stats_param()
-        finally:
             self._stats_dirty = False
 
     def detach(self) -> None:
@@ -324,7 +342,7 @@ class linearData:
                 data={f.filter_type: str(f.params)},
                 filter_command=f,
             )
-            
+
 # ====================================================================
 # Facade: oscData (used by graphOsc — a different, simpler pattern)
 # ====================================================================

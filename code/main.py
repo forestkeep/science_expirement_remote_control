@@ -1,4 +1,3 @@
-
 import logging
 import os
 import sys
@@ -24,9 +23,11 @@ from file_io import (
 
 logger = logging.getLogger(__name__)
 
-VERSION_APP = "1.6.2"
-sys.stdout.reconfigure(encoding='utf-8')
-sys.stderr.reconfigure(encoding='utf-8')
+VERSION_APP = "2.0.0"
+if sys.stdout and hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding='utf-8')
+if sys.stderr and hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding='utf-8')
 
 # Единственный список моделей, которые надо импортировать, чтобы
 # сработали @register/@register_writer. При добавлении модели — одна
@@ -146,7 +147,7 @@ if __name__ == "__main__":
     FORMAT = ("%(asctime)s - %(name)s - %(levelname)s - "
               "%(funcName)s - %(message)s")
     log_level_consol = logging.INFO
-    log_level_file = logging.INFO
+    log_level_file = logging.WARNING
     logger.handlers.clear()
 
     console = logging.StreamHandler()
@@ -260,5 +261,19 @@ if __name__ == "__main__":
             QMessageBox.critical(window, "Ошибка открытия", msg)
 
     QTimer.singleShot(0, _open_startup_file)
+
+    # --------- фоновая проверка объёма буферных файлов ---------
+    from saving_data.buffer_cleaner import BufferCleanupManager
+
+    buf_folder_path = os.path.join(folder_path, "buf_files")
+    buffer_cleaner = BufferCleanupManager(
+        parent=window,
+        buffer_dir=buf_folder_path,
+        settings=settings,          # пишем в существующий IniFormat QSettings
+        quota_mb=500,               # порог в мегабайтах 
+        max_age_days=180,           # удалять только файлы старше 180 дней
+        remind_interval_days=7,     # при нажатии «Напомнить позже» молчать 7 дней
+    )
+    QTimer.singleShot(1500, buffer_cleaner.check_in_background)
 
     sys.exit(app.exec_())
